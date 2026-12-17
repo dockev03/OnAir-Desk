@@ -494,7 +494,7 @@ export const fr = {
   'settings.antennaliveIntro':
     'AntennaLive envoie lui-même son état (titre en cours, titre à venir) à ce serveur, authentifié par le jeton ci-dessous. Aucun paramètre à saisir ici.',
   'settings.antennaliveSetup': 'Adresse HTTPS à renseigner dans AntennaLive : {url}',
-  'settings.antennaliveOnAir': 'Voyant On Air (même jeton, écoute des connecteurs) : {url}',
+  'settings.antennaliveRoutes': 'État : {state} · Voyant On Air (même jeton) : {onair}',
   'error.antennalive_not_source': 'AntennaLive n’est pas la source d’automation choisie.',
   'settings.airMode': 'Mode d’antenne',
   'settings.airModeIntro':
