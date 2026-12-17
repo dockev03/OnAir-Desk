@@ -320,6 +320,59 @@ describe('POST /api/onair avec le jeton AntennaLive (écoute des connecteurs)', 
   });
 });
 
+describe('POST /api/onair avec le jeton AntennaLive (serveur HTTPS principal)', () => {
+  /** Comme AntennaLive : même adresse que l'état, sans Origin ni cookie. */
+  const post = (token: string | null, payload: unknown, extra: Record<string, string> = {}) =>
+    built!.app.inject({
+      method: 'POST',
+      url: '/api/onair',
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra },
+      payload: payload as object,
+    });
+
+  it('voyant allumé puis éteint ; on répété sans effet sur since', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const t0 = 1_800_000_000_000;
+    vi.setSystemTime(t0);
+    const { tokens } = await start();
+    let res = await post(tokens.antennalive, { state: 'on' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ on: true, since: t0 });
+    expect(air().onAir).toMatchObject({ on: true, since: t0, source: 'http' });
+
+    vi.setSystemTime(t0 + 5_000);
+    res = await post(tokens.antennalive, { state: 'on' });
+    expect(res.json()).toEqual({ on: true, since: t0 });
+
+    vi.setSystemTime(t0 + 30_000);
+    res = await post(tokens.antennalive, { state: 'off' });
+    expect(res.json()).toEqual({ on: false, since: t0 + 30_000 });
+    expect(air().onAir.lastDurationMs).toBe(30_000);
+  });
+
+  it('jeton AntennaLive seulement (On Air et RadioDJ refusés), corps on / off seulement', async () => {
+    const { tokens } = await start();
+    for (const t of [null, 'faux', tokens.radiodj, tokens.onair]) {
+      expect((await post(t, { state: 'on' })).statusCode).toBe(401);
+    }
+    expect(air().onAir.on).toBe(false);
+    for (const b of [{ state: 'toggle' }, { state: 'on', x: 1 }, {}]) {
+      expect((await post(tokens.antennalive, b)).statusCode).toBe(400);
+    }
+    // Une session de navigateur ne remplace pas le jeton, même avec une Origin valide.
+    expect((await post(null, { state: 'on' }, { origin: 'https://localhost' })).statusCode).toBe(
+      401,
+    );
+  });
+
+  it('indépendant de la source choisie : le micro reste un signal studio', async () => {
+    const { tokens } = await start('none');
+    const res = await post(tokens.antennalive, { state: 'on' });
+    expect(res.statusCode).toBe(200);
+    expect(air().onAir.on).toBe(true);
+  });
+});
+
 describe('journal', () => {
   it('le jeton AntennaLive n’apparaît jamais, même refusé ou mal formé', async () => {
     const { tokens } = await start();

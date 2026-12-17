@@ -5,7 +5,8 @@ import { ADMIN, TestServer, createShowNow } from './server.js';
 /**
  * Connecteur AntennaLive : source choisie et jeton généré dans les paramètres, état poussé au
  * serveur principal (PUT /api/connectors/antennalive/state) et affiché sur l'écran studio,
- * voyant On Air piloté par l'écoute dédiée aux connecteurs avec le même jeton.
+ * voyant On Air piloté avec le même jeton, sur la même adresse HTTPS (POST /api/onair) ou sur
+ * l'écoute dédiée aux connecteurs.
  */
 const CONNECTOR_PORT = 3198;
 const server = new TestServer(3199, { CONNECTOR_HTTP_PORT: String(CONNECTOR_PORT) });
@@ -61,10 +62,12 @@ test('paramètres : source AntennaLive, jeton montré une fois, adresses à reco
   await page.goto('/admin/settings');
   await page.getByRole('combobox', { name: 'Source', exact: true }).selectOption('antennalive');
   await expect(page.getByRole('heading', { name: 'AntennaLive' })).toBeVisible();
-  await expect(page.getByText('/api/connectors/antennalive/state')).toBeVisible();
+  await expect(
+    page.getByText(`Adresse HTTPS à renseigner dans AntennaLive : ${server.url}`),
+  ).toBeVisible();
   await expect(
     page.getByText(
-      `Voyant On Air (même jeton, écoute des connecteurs) : http://localhost:${CONNECTOR_PORT}/api/onair`,
+      `État : ${server.url}/api/connectors/antennalive/state · Voyant On Air (même jeton) : ${server.url}/api/onair`,
     ),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Enregistrer' }).click();
@@ -116,4 +119,26 @@ test('voyant On Air : même jeton sur l’écoute des connecteurs, on répété 
   expect(again.since).toBe(on.since);
   expect((await onair('toggle')).status).toBe(400);
   expect(((await (await onair('off')).json()) as OnAirResponse).on).toBe(false);
+});
+
+test('voyant On Air : même adresse HTTPS que l’état, comme AntennaLive l’envoie', async ({
+  browser,
+}) => {
+  const onair = (s: string) =>
+    fetch(`${server.url}/api/onair`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${alToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ state: s }),
+    });
+  const page: Page = await browser.newPage({ baseURL: server.url });
+  await page.goto(`/studio#token=${deviceToken}`);
+  const on = await onair('on');
+  expect(on.status).toBe(200);
+  expect(((await on.json()) as OnAirResponse).on).toBe(true);
+  const lamp = page.locator('.clock-card').getByTestId('onair-lamp');
+  await expect(lamp).toHaveClass(/\bon\b/);
+  expect((await onair('toggle')).status).toBe(400);
+  expect(((await (await onair('off')).json()) as OnAirResponse).on).toBe(false);
+  await expect(lamp).not.toHaveClass(/\bon\b/);
+  await page.close();
 });
