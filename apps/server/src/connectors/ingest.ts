@@ -1,8 +1,13 @@
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import fastifyRateLimit from '@fastify/rate-limit';
 import { z } from 'zod';
-import { ON_AIR_REQUESTS, onAirRequestSchema, type OnAirResponse } from '@onair-desk/shared';
-import { hashToken } from '../auth/tokens.js';
+import {
+  ON_AIR_REQUESTS,
+  antennaliveOnAirSchema,
+  onAirRequestSchema,
+  type OnAirResponse,
+} from '@onair-desk/shared';
+import { bearerToken as bearer, hashToken } from '../auth/tokens.js';
 import type { ConnectorTokenRepo } from '../db/connector-tokens.js';
 import { DEFAULT_STUDIO_ID } from '../db/studios.js';
 import type { SettingsRepo } from '../db/settings.js';
@@ -29,17 +34,11 @@ export interface IngestDeps {
   logger?: FastifyServerOptions['logger'];
 }
 
-/** Jeton On Air reçu dans l'en-tête `Authorization: Bearer …`. */
-function bearer(header: string | undefined): string | null {
-  const m = /^Bearer\s+(\S{1,200})$/i.exec(header ?? '');
-  return m ? m[1]! : null;
-}
-
 /**
  * Écoute HTTP dédiée aux connecteurs entrants (CONNECTOR_HTTP_PORT), séparée du serveur
- * principal : RadioDJ refuse le certificat HTTPS interne. Elle n'expose que la route du
- * signal RadioDJ : ni interface, ni session, ni cookie. La requête n'est qu'un signal
- * (« relis la base ») : une requête falsifiée ne provoque qu'une relecture.
+ * principal : RadioDJ refuse le certificat HTTPS interne. Elle n'expose que le signal RadioDJ et
+ * l'API On Air (jeton On Air ou AntennaLive) : ni interface, ni session, ni cookie. Le signal
+ * RadioDJ n'est qu'un « relis la base » : une requête falsifiée ne provoque qu'une relecture.
  */
 export async function buildIngestServer(deps: IngestDeps): Promise<FastifyInstance> {
   const app = Fastify({
@@ -104,12 +103,17 @@ export async function buildIngestServer(deps: IngestDeps): Promise<FastifyInstan
     return onAirState();
   });
 
+  // Jeton On Air, ou jeton AntennaLive (allumer / éteindre seulement : idempotent).
   app.post('/api/onair', async (req, reply) => {
-    if (!onAirAllowed(bearer(req.headers.authorization))) {
+    const token = bearer(req.headers.authorization);
+    const antennalive = token !== null && deps.tokens.matches('antennalive', hashToken(token));
+    if (!antennalive && !onAirAllowed(token)) {
       req.log.warn('Requête On Air refusée : jeton absent ou invalide.');
       return reply.code(401).send({ error: 'unauthorized' });
     }
-    const parsed = onAirRequestSchema.safeParse(req.body ?? {});
+    const parsed = (antennalive ? antennaliveOnAirSchema : onAirRequestSchema).safeParse(
+      req.body ?? {},
+    );
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_input' });
     deps.onAir.set(DEFAULT_STUDIO_ID, parsed.data.state, 'http', null);
     return onAirState();

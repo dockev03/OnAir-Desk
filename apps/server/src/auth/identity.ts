@@ -24,6 +24,12 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     /** Autorise un appareil kiosk à appeler cette route en écriture (appairage uniquement). */
     deviceMayWrite?: boolean;
+    /**
+     * Route d'un logiciel tiers authentifiée par jeton (`Authorization: Bearer`) seulement :
+     * cookies ignorés (aucune identité résolue), donc pas de contrôle Origin (aucun risque CSRF :
+     * un navigateur n'envoie pas ce jeton de lui-même). La route vérifie elle-même le jeton.
+     */
+    bearerOnly?: boolean;
   }
 }
 
@@ -70,6 +76,7 @@ export function registerIdentity(app: FastifyInstance, repos: Repos, allowedOrig
   app.decorateRequest('identity', null);
 
   app.addHook('onRequest', async (req) => {
+    if (req.routeOptions.config.bearerOnly) return;
     if (!SAFE_METHODS.has(req.method)) {
       const origin = req.headers.origin;
       if (!origin || !allowedOrigins.includes(origin)) throw forbidden('bad_origin');

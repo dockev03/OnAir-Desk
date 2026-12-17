@@ -22,6 +22,7 @@ import { inlineScriptHashes, readIndexHtml, registerStatic } from './static.js';
 import { Hub } from './ws/hub.js';
 import { registerWsRoutes } from './ws/routes.js';
 import type { RouteContext } from './routes/context.js';
+import { registerAntennaliveRoutes } from './routes/antennalive.js';
 import { registerAuditRoutes } from './routes/audit.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerAzuracastRoutes } from './routes/azuracast.js';
@@ -147,6 +148,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   registerSettingsRoutes(app, ctx);
   registerRadiodjRoutes(app, ctx);
   registerAzuracastRoutes(app, ctx);
+  registerAntennaliveRoutes(app, ctx);
   registerOnAirRoutes(app, ctx);
   registerRegieRoutes(app, ctx);
   registerLibraryRoutes(app, ctx);
