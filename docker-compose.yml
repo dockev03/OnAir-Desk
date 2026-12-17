@@ -6,7 +6,7 @@ name: onair-desk
 
 services:
   onair-desk:
-    # Version à déployer (ex. 0.11.0) : la fixer plutôt que « latest » permet de revenir en arrière.
+    # Version à déployer (ex. 0.12.0) : la fixer plutôt que « latest » permet de revenir en arrière.
     image: ghcr.io/dockev03/onair-desk:${ONAIR_DESK_VERSION:-latest}
     container_name: onair-desk
     restart: unless-stopped
