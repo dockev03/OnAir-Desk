@@ -1,0 +1,119 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import type { OnAirResponse } from '@onair-desk/shared';
+import { ADMIN, TestServer, createShowNow } from './server.js';
+
+/**
+ * Connecteur AntennaLive : source choisie et jeton généré dans les paramètres, état poussé au
+ * serveur principal (PUT /api/connectors/antennalive/state) et affiché sur l'écran studio,
+ * voyant On Air piloté par l'écoute dédiée aux connecteurs avec le même jeton.
+ */
+const CONNECTOR_PORT = 3198;
+const server = new TestServer(3199, { CONNECTOR_HTTP_PORT: String(CONNECTOR_PORT) });
+let api: APIRequestContext;
+let deviceToken: string;
+let alToken: string;
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async () => {
+  await server.start();
+  api = await server.setupAdmin();
+  await createShowNow(api);
+  deviceToken = (await (await api.post('/api/devices', { data: { name: 'Afficheur' } })).json())
+    .token;
+});
+
+test.afterAll(async () => {
+  await api?.dispose();
+  await server.dispose();
+});
+
+/** Requête d'AntennaLive : ni cookie ni Origin, jeton dans l'en-tête. */
+const pushState = (token: string, body: unknown) =>
+  fetch(`${server.url}/api/connectors/antennalive/state`, {
+    method: 'PUT',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+const state = (elapsedMs: number) => ({
+  version: 1,
+  nowPlaying: {
+    title: 'Matin clair',
+    artist: 'Les Ondes Courtes',
+    durationMs: 214_000,
+    elapsedMs,
+    introMs: null,
+    outroMs: null,
+  },
+  next: { title: 'Route nationale', artist: 'Camille Ferrand', durationMs: 187_000 },
+});
+
+test('paramètres : source AntennaLive, jeton montré une fois, adresses à recopier', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({ baseURL: server.url });
+  const login = await page.request.post('/api/auth/login', {
+    data: ADMIN,
+    headers: { origin: server.url },
+  });
+  expect(login.ok()).toBe(true);
+  await page.goto('/admin/settings');
+  await page.getByRole('combobox', { name: 'Source', exact: true }).selectOption('antennalive');
+  await expect(page.getByRole('heading', { name: 'AntennaLive' })).toBeVisible();
+  await expect(page.getByText('/api/connectors/antennalive/state')).toBeVisible();
+  await expect(
+    page.getByText(
+      `Voyant On Air (même jeton, écoute des connecteurs) : http://localhost:${CONNECTOR_PORT}/api/onair`,
+    ),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect
+    .poll(async () => (await (await api.get('/api/settings')).json()).automationSource)
+    .toBe('antennalive');
+
+  await page.getByTestId('antennalive-token-generate').click();
+  const shown = page.getByTestId('antennalive-token');
+  await expect(shown).toHaveText(/^[A-Za-z0-9_-]{32}$/);
+  alToken = (await shown.textContent())!;
+  await page.close();
+});
+
+test('état poussé : titre en cours, temps restant et titre à venir sur l’écran studio', async ({
+  browser,
+}) => {
+  const hello = await fetch(`${server.url}/api/connectors/antennalive`, {
+    headers: { authorization: `Bearer ${alToken}` },
+  });
+  expect(await hello.json()).toEqual({ ok: true, version: 1 });
+  expect((await pushState('faux', state(0))).status).toBe(401);
+  expect((await pushState(alToken, { ...state(0), version: 2 })).status).toBe(400);
+  expect((await pushState(alToken, state(60_000))).status).toBe(204);
+
+  const page: Page = await browser.newPage({ baseURL: server.url });
+  await page.goto(`/studio#token=${deviceToken}`);
+  await expect(page.getByTestId('now-title')).toHaveText('Matin clair');
+  await expect(page.getByTestId('next-title')).toHaveText('Route nationale');
+  // 214 s - 60 s écoulées : 2:34 restantes (à une ou deux secondes près).
+  await expect(page.locator('section.now .remaining')).toHaveText(/^2:3[0-4]$/);
+
+  // Renvoi du même titre plus avancé : le temps restant suit.
+  expect((await pushState(alToken, state(200_000))).status).toBe(204);
+  await expect(page.locator('section.now .remaining')).toHaveText(/^0:1[0-4]$/);
+  await page.close();
+});
+
+test('voyant On Air : même jeton sur l’écoute des connecteurs, on répété sans effet', async () => {
+  const onair = (s: string) =>
+    fetch(`http://127.0.0.1:${CONNECTOR_PORT}/api/onair`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${alToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ state: s }),
+    });
+  const on = (await (await onair('on')).json()) as OnAirResponse;
+  expect(on.on).toBe(true);
+  const again = (await (await onair('on')).json()) as OnAirResponse;
+  expect(again.since).toBe(on.since);
+  expect((await onair('toggle')).status).toBe(400);
+  expect(((await (await onair('off')).json()) as OnAirResponse).on).toBe(false);
+});

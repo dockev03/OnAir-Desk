@@ -1,0 +1,213 @@
+openapi: 3.1.0
+info:
+  title: OnAir-Desk — API des connecteurs entrants (AntennaLive)
+  version: '1'
+  description: |
+    Routes appelées par AntennaLive, qui **pousse** son état à OnAir-Desk (il n'est jamais
+    interrogé). Contrat rédigé côté OnAir-Desk : AntennaLive doit s'y conformer.
+
+    - Authentification : `Authorization: Bearer <jeton antennalive>`, généré dans
+      Administration → Paramètres → Source d'automation → AntennaLive (montré une seule fois,
+      stocké haché, régénérable : l'ancien cesse aussitôt de fonctionner). Aucun cookie, aucun
+      en-tête `Origin` requis. Le jeton n'est jamais écrit dans les journaux.
+    - Le jeton AntennaLive est distinct des jetons RadioDJ et On Air : ceux-ci sont refusés (401).
+    - Limites : corps de 4 Kio au plus (413), 120 requêtes par minute et par adresse (429) sur
+      le serveur principal ; 60 par minute sur l'écoute des connecteurs.
+    - Erreurs : corps JSON `{"error": "<code>"}`.
+servers:
+  - url: https://onair-desk.lan
+    description: >
+      Serveur HTTPS principal (état). Certificat de l'autorité interne d'OnAir-Desk : installer
+      son certificat racine (`/api/tls/root-ca.crt`) sur le poste AntennaLive.
+  - url: http://onair-desk.lan:8780
+    description: >
+      Écoute HTTP dédiée aux connecteurs (`CONNECTOR_HTTP_PORT`, fermée par défaut) : voyant
+      On Air seulement. Réseau interne uniquement, jeton en clair sur le réseau local.
+security:
+  - antennaliveToken: []
+paths:
+  /api/connectors/antennalive:
+    get:
+      summary: Contrôle de la liaison et du jeton
+      description: Serveur HTTPS principal.
+      operationId: hello
+      responses:
+        '200':
+          description: Jeton valide.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Hello' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/connectors/antennalive/state:
+    put:
+      summary: État d'antenne (titre en cours, titre à venir)
+      description: |
+        Serveur HTTPS principal. Envoyer l'état à chaque changement de titre, et de préférence
+        périodiquement (toutes les 10 à 30 s) : chaque envoi recale l'heure de début du titre en
+        cours (`heure serveur − elapsedMs`) et rafraîchit l'affichage, y compris un état
+        identique renvoyé après une coupure. Idempotent. Sans envoi, l'affichage reste celui du
+        dernier état reçu (pas d'erreur sur silence).
+      operationId: putState
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/State' }
+            example:
+              version: 1
+              nowPlaying:
+                title: Matin clair
+                artist: Les Ondes Courtes
+                durationMs: 214000
+                elapsedMs: 42000
+                introMs: 12000
+                outroMs: null
+              next:
+                title: Route nationale
+                artist: Camille Ferrand
+                durationMs: 187000
+                introMs: null
+                outroMs: 5000
+      responses:
+        '204': { description: État pris en compte. }
+        '400':
+          description: >
+            Corps invalide (`invalid_input`) : JSON illisible, version autre que 1, champ
+            inconnu, manquant ou hors bornes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: >
+            AntennaLive n'est pas une source en service dans les Paramètres
+            (`antennalive_not_source`) : état ignoré.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413': { description: Corps de plus de 4 Kio. }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/onair:
+    post:
+      summary: Voyant On Air (écoute des connecteurs)
+      description: |
+        Écoute HTTP dédiée aux connecteurs seulement (second serveur ci-dessus), pas le serveur
+        HTTPS principal. Avec le jeton AntennaLive : `on` ou `off` seulement (pas `toggle`).
+        Un état déjà atteint ne change rien : un `on` répété ne remet pas `since` à zéro.
+        Accepte aussi le jeton On Air (Stream Deck, console), qui garde `toggle`.
+      operationId: setOnAir
+      servers:
+        - url: http://onair-desk.lan:8780
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OnAirRequest' }
+      responses:
+        '200':
+          description: État obtenu.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OnAirResponse' }
+        '400':
+          description: Corps invalide (`invalid_input`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+components:
+  securitySchemes:
+    antennaliveToken:
+      type: http
+      scheme: bearer
+  responses:
+    Unauthorized:
+      description: Jeton absent, mal formé ou invalide (`unauthorized`). Le corps n'est pas lu.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooManyRequests:
+      description: Débit dépassé (`too_many_requests`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Duration:
+      type: integer
+      minimum: 0
+      maximum: 86400000
+      description: Durée en millisecondes (24 h au plus).
+    OptionalDuration:
+      description: Durée en millisecondes ; absente ou null si inconnue.
+      oneOf:
+        - { $ref: '#/components/schemas/Duration' }
+        - { type: 'null' }
+    NowPlaying:
+      type: object
+      additionalProperties: false
+      required: [title, artist, durationMs, elapsedMs]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 500, description: Espaces retirés aux extrémités. }
+        artist: { type: string, maxLength: 500, description: Peut être vide. }
+        durationMs:
+          $ref: '#/components/schemas/Duration'
+          description: Durée jusqu'au départ du titre suivant (point de mix s'il est connu).
+        elapsedMs:
+          $ref: '#/components/schemas/Duration'
+          description: Temps déjà joué au moment de l'envoi.
+        introMs: { $ref: '#/components/schemas/OptionalDuration' }
+        outroMs: { $ref: '#/components/schemas/OptionalDuration' }
+    NextTrack:
+      type: object
+      additionalProperties: false
+      required: [title, artist, durationMs]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 500 }
+        artist: { type: string, maxLength: 500 }
+        durationMs: { $ref: '#/components/schemas/Duration' }
+        introMs: { $ref: '#/components/schemas/OptionalDuration' }
+        outroMs: { $ref: '#/components/schemas/OptionalDuration' }
+    State:
+      type: object
+      additionalProperties: false
+      required: [version, nowPlaying, next]
+      description: >
+        État complet (jamais partiel) : un titre absent s'envoie à null. Champs inconnus
+        refusés. Validé par `antennaliveStateSchema` (packages/shared/src/antennalive.ts).
+      properties:
+        version: { type: integer, const: 1 }
+        nowPlaying:
+          oneOf:
+            - { $ref: '#/components/schemas/NowPlaying' }
+            - { type: 'null' }
+        next:
+          oneOf:
+            - { $ref: '#/components/schemas/NextTrack' }
+            - { type: 'null' }
+    Hello:
+      type: object
+      required: [ok, version]
+      properties:
+        ok: { type: boolean, const: true }
+        version: { type: integer, const: 1 }
+    OnAirRequest:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state: { type: string, enum: ['on', 'off'] }
+    OnAirResponse:
+      type: object
+      required: [on, since]
+      properties:
+        on: { type: boolean }
+        since:
+          type: [integer, 'null']
+          description: Heure serveur (ms epoch) du dernier passage ; null si jamais.
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }

@@ -489,6 +489,13 @@ export const fr = {
   'audit.system': 'Système',
   'audit.anonymous': 'Anonyme',
   'automation.azuracast': 'AzuraCast',
+  'automation.antennalive': 'AntennaLive',
+  'settings.antennalive': 'AntennaLive',
+  'settings.antennaliveIntro':
+    'AntennaLive envoie lui-même son état (titre en cours, titre à venir) à ce serveur, authentifié par le jeton ci-dessous. Aucun paramètre à saisir ici.',
+  'settings.antennaliveSetup': 'Adresse HTTPS à renseigner dans AntennaLive : {url}',
+  'settings.antennaliveOnAir': 'Voyant On Air (même jeton, écoute des connecteurs) : {url}',
+  'error.antennalive_not_source': 'AntennaLive n’est pas la source d’automation choisie.',
   'settings.airMode': 'Mode d’antenne',
   'settings.airModeIntro':
     'Une seule source, ou une source pour le direct et une autre le reste du temps (ex. RadioDJ en direct, AzuraCast 24 h/24).',

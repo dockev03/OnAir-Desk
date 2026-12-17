@@ -127,6 +127,36 @@
     }
   }
 
+  // ---- AntennaLive : jeton de l'API, adresses à recopier dans AntennaLive ------------------
+
+  let alToken = $state<ConnectorTokenStatus | null>(null);
+  let newAlToken = $state('');
+  let alTokenError = $state('');
+  /** État poussé au serveur HTTPS principal (celui de cette page). */
+  const alStateUrl = $derived(`${location.origin}/api/connectors/antennalive/state`);
+  /** Voyant On Air : écoute dédiée aux connecteurs (HTTP). */
+  const alOnAirUrl = $derived(
+    alToken?.httpPort ? `http://${location.hostname}:${alToken.httpPort}/api/onair` : '',
+  );
+
+  function loadAlToken() {
+    api<ConnectorTokenStatus>('GET', '/api/settings/antennalive/token')
+      .then((s) => (alToken = s))
+      .catch(() => {});
+  }
+
+  async function generateAlToken() {
+    if (alToken?.configured && !confirm(t('settings.radiodjTokenConfirm'))) return;
+    alTokenError = '';
+    try {
+      const r = await api<ConnectorTokenCreated>('POST', '/api/settings/antennalive/token');
+      alToken = r.status;
+      newAlToken = r.token;
+    } catch (err) {
+      alTokenError = errorMessage(errorCode(err));
+    }
+  }
+
   // ---- Météo : bouton « Tester » ----------------------------------------------------------
 
   let weatherTest = $state<WeatherTestResult | null>(null);
@@ -263,6 +293,7 @@
     loadAir();
     loadToken();
     loadOnAirToken();
+    loadAlToken();
     fetch('/api/tls/root-ca.crt', { method: 'HEAD' })
       .then((r) => (hasRootCa = r.ok))
       .catch(() => {});
@@ -663,6 +694,40 @@
           </span>
         {/if}
       </div>
+    {/if}
+
+    {#if inUse.includes('antennalive')}
+      <h3>{t('settings.antennalive')}</h3>
+      <p class="muted" style="margin: 0">{t('settings.antennaliveIntro')}</p>
+      {#if alToken}
+        <p class="muted" style="margin: 0">{t('settings.antennaliveSetup', { url: alStateUrl })}</p>
+        {#if alOnAirUrl}
+          <p class="muted" style="margin: 0">
+            {t('settings.antennaliveOnAir', { url: alOnAirUrl })}
+          </p>
+        {:else}
+          <p class="warn-text">{t('settings.onAirPortClosed')}</p>
+        {/if}
+        <p style="margin: 0">
+          {alToken.createdAt
+            ? t('settings.radiodjTokenSince', {
+                date: new Date(alToken.createdAt).toLocaleString(),
+              })
+            : t('settings.radiodjTokenNone')}
+        </p>
+        {#if newAlToken}
+          <p class="warn-text" style="margin: 0">{t('settings.radiodjTokenShown')}</p>
+          <code class="token" data-testid="antennalive-token">{newAlToken}</code>
+        {/if}
+        <div>
+          <button type="button" onclick={generateAlToken} data-testid="antennalive-token-generate"
+            >{alToken.configured
+              ? t('settings.radiodjTokenRegenerate')
+              : t('settings.radiodjTokenGenerate')}</button
+          >
+        </div>
+        {#if alTokenError}<p class="error" role="alert">{alTokenError}</p>{/if}
+      {/if}
     {/if}
 
     <h2>{t('settings.display')}</h2>

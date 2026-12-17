@@ -1,4 +1,4 @@
-import type { LightMyRequestResponse } from 'fastify';
+import type { FastifyServerOptions, LightMyRequestResponse } from 'fastify';
 import { buildApp, type App } from '../src/app.js';
 import type { ConnectorDeps } from '../src/connectors/manager.js';
 import type { WeatherDeps } from '../src/connectors/weather/manager.js';
@@ -13,6 +13,8 @@ export async function createTestApp(
     env?: Record<string, string>;
     connectorDeps?: ConnectorDeps;
     weatherDeps?: WeatherDeps;
+    /** Journal du serveur principal (désactivé par défaut). */
+    logger?: FastifyServerOptions['logger'];
   } = {},
 ): Promise<App> {
   const config = loadConfig({
@@ -25,7 +27,7 @@ export async function createTestApp(
   const built = await buildApp({
     config,
     db: openMemoryDatabase(),
-    logger: false,
+    logger: opts.logger ?? false,
     connectorDeps: opts.connectorDeps,
     weatherDeps: opts.weatherDeps,
   });

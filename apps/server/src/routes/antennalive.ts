@@ -1,0 +1,90 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import {
+  ANTENNALIVE_API_VERSION,
+  ANTENNALIVE_BODY_LIMIT,
+  antennaliveStateSchema,
+  type AntennaliveHello,
+  type ConnectorTokenCreated,
+  type ConnectorTokenStatus,
+} from '@onair-desk/shared';
+import { requireAdmin } from '../auth/identity.js';
+import { bearerToken, hashToken, randomToken } from '../auth/tokens.js';
+import { conflict, unauthorized } from '../lib/errors.js';
+import { parse } from '../lib/validate.js';
+import { strictRateLimit, type RouteContext } from './context.js';
+
+/** Débit maximal par adresse sur les routes AntennaLive (un envoi d'état toutes les 0,5 s). */
+export const ANTENNALIVE_RATE_PER_MINUTE = 120;
+
+/**
+ * AntennaLive (voir docs/api/onair-desk.openapi.yaml) : il pousse son état au serveur HTTPS
+ * principal, authentifié par son jeton (`Authorization: Bearer`). Ni cookie ni session : ces
+ * routes ignorent l'identité de navigateur (`bearerOnly`). Le voyant On Air passe, lui, par
+ * l'écoute dédiée aux connecteurs (POST /api/onair, voir connectors/ingest.ts).
+ */
+export function registerAntennaliveRoutes(app: FastifyInstance, ctx: RouteContext) {
+  const { repos, config } = ctx;
+
+  const tokenStatus = (): ConnectorTokenStatus => {
+    const createdAt = repos.connectorTokens.createdAt('antennalive') ?? null;
+    return { configured: createdAt !== null, createdAt, httpPort: config.connectorHttpPort };
+  };
+
+  // ---- Jeton (paramètres, admin) ------------------------------------------------------
+
+  app.get('/api/settings/antennalive/token', async (req): Promise<ConnectorTokenStatus> => {
+    requireAdmin(req);
+    return tokenStatus();
+  });
+
+  app.post(
+    '/api/settings/antennalive/token',
+    { config: strictRateLimit },
+    async (req): Promise<ConnectorTokenCreated> => {
+      const admin = requireAdmin(req);
+      const replaced = repos.connectorTokens.createdAt('antennalive') !== undefined;
+      const token = randomToken(24);
+      repos.connectorTokens.set('antennalive', hashToken(token));
+      repos.audit.write({ type: 'user', id: admin.id }, 'connector.token_generated', {
+        connector: 'antennalive',
+        replaced,
+      });
+      return { status: tokenStatus(), token };
+    },
+  );
+
+  // ---- Routes appelées par AntennaLive ------------------------------------------------
+
+  /**
+   * Contrôle du jeton avant la lecture du corps : une requête sans jeton valide est refusée
+   * sans être analysée. Jamais le jeton reçu dans le journal.
+   */
+  const authenticate = async (req: FastifyRequest, _reply: FastifyReply) => {
+    const token = bearerToken(req.headers.authorization);
+    if (token === null || !repos.connectorTokens.matches('antennalive', hashToken(token))) {
+      req.log.warn('Requête AntennaLive refusée : jeton absent ou invalide.');
+      throw unauthorized();
+    }
+  };
+  const machine = {
+    bodyLimit: ANTENNALIVE_BODY_LIMIT,
+    onRequest: authenticate,
+    config: {
+      bearerOnly: true,
+      rateLimit: { max: ANTENNALIVE_RATE_PER_MINUTE, timeWindow: '1 minute' },
+    },
+  };
+
+  app.get('/api/connectors/antennalive', machine, async (): Promise<AntennaliveHello> => {
+    return { ok: true, version: ANTENNALIVE_API_VERSION };
+  });
+
+  app.put('/api/connectors/antennalive/state', machine, async (req, reply) => {
+    const state = parse(antennaliveStateSchema, req.body);
+    // Source non choisie dans les paramètres : l'état n'est pas pris en compte.
+    if (!ctx.automation.push('antennalive', state)) {
+      throw conflict('antennalive_not_source');
+    }
+    return reply.code(204).send();
+  });
+}

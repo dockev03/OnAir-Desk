@@ -489,6 +489,13 @@ export const en: Record<MessageKey, string> = {
   'audit.system': 'System',
   'audit.anonymous': 'Anonymous',
   'automation.azuracast': 'AzuraCast',
+  'automation.antennalive': 'AntennaLive',
+  'settings.antennalive': 'AntennaLive',
+  'settings.antennaliveIntro':
+    'AntennaLive pushes its own state (current and next track) to this server, authenticated by the token below. Nothing to configure here.',
+  'settings.antennaliveSetup': 'HTTPS address to enter in AntennaLive: {url}',
+  'settings.antennaliveOnAir': 'On Air light (same token, connector listener): {url}',
+  'error.antennalive_not_source': 'AntennaLive is not the selected automation source.',
   'settings.airMode': 'On-air mode',
   'settings.airModeIntro':
     'A single source, or one source for live shows and another the rest of the time (e.g. RadioDJ live, AzuraCast 24/7).',
