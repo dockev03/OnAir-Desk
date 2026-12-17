@@ -22,7 +22,8 @@ servers:
   - url: http://onair-desk.lan:8780
     description: >
       Écoute HTTP dédiée aux connecteurs (`CONNECTOR_HTTP_PORT`, fermée par défaut) : voyant
-      On Air seulement. Réseau interne uniquement, jeton en clair sur le réseau local.
+      On Air seulement, facultatif pour AntennaLive. Réseau interne uniquement, jeton en clair
+      sur le réseau local.
 security:
   - antennaliveToken: []
 paths:
@@ -90,15 +91,15 @@ paths:
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/onair:
     post:
-      summary: Voyant On Air (écoute des connecteurs)
+      summary: Voyant On Air (micro ouvert / fermé)
       description: |
-        Écoute HTTP dédiée aux connecteurs seulement (second serveur ci-dessus), pas le serveur
-        HTTPS principal. Avec le jeton AntennaLive : `on` ou `off` seulement (pas `toggle`).
-        Un état déjà atteint ne change rien : un `on` répété ne remet pas `since` à zéro.
-        Accepte aussi le jeton On Air (Stream Deck, console), qui garde `toggle`.
+        Serveur HTTPS principal (même adresse que l'état, voie à utiliser par AntennaLive) et
+        écoute des connecteurs. Avec le jeton AntennaLive : `on` ou `off` seulement (pas
+        `toggle`). Un état déjà atteint ne change rien : un `on` répété ne remet pas `since` à
+        zéro. Le voyant ne dépend pas de la source d'automation choisie (pas de 409).
+        Sur le serveur principal, seul le jeton AntennaLive est accepté. L'écoute des connecteurs
+        accepte aussi le jeton On Air (Stream Deck, console), qui garde `toggle`.
       operationId: setOnAir
-      servers:
-        - url: http://onair-desk.lan:8780
       requestBody:
         required: true
         content:
@@ -116,6 +117,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { description: Corps de plus de 4 Kio. }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 components:
   securitySchemes:

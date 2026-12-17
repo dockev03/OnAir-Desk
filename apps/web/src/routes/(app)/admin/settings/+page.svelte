@@ -132,12 +132,9 @@
   let alToken = $state<ConnectorTokenStatus | null>(null);
   let newAlToken = $state('');
   let alTokenError = $state('');
-  /** État poussé au serveur HTTPS principal (celui de cette page). */
+  /** Adresse unique d'AntennaLive : serveur HTTPS principal (celui de cette page), état et voyant. */
   const alStateUrl = $derived(`${location.origin}/api/connectors/antennalive/state`);
-  /** Voyant On Air : écoute dédiée aux connecteurs (HTTP). */
-  const alOnAirUrl = $derived(
-    alToken?.httpPort ? `http://${location.hostname}:${alToken.httpPort}/api/onair` : '',
-  );
+  const alOnAirUrl = $derived(`${location.origin}/api/onair`);
 
   function loadAlToken() {
     api<ConnectorTokenStatus>('GET', '/api/settings/antennalive/token')
@@ -700,14 +697,12 @@
       <h3>{t('settings.antennalive')}</h3>
       <p class="muted" style="margin: 0">{t('settings.antennaliveIntro')}</p>
       {#if alToken}
-        <p class="muted" style="margin: 0">{t('settings.antennaliveSetup', { url: alStateUrl })}</p>
-        {#if alOnAirUrl}
-          <p class="muted" style="margin: 0">
-            {t('settings.antennaliveOnAir', { url: alOnAirUrl })}
-          </p>
-        {:else}
-          <p class="warn-text">{t('settings.onAirPortClosed')}</p>
-        {/if}
+        <p class="muted" style="margin: 0">
+          {t('settings.antennaliveSetup', { url: location.origin })}
+        </p>
+        <p class="muted" style="margin: 0">
+          {t('settings.antennaliveRoutes', { state: alStateUrl, onair: alOnAirUrl })}
+        </p>
         <p style="margin: 0">
           {alToken.createdAt
             ? t('settings.radiodjTokenSince', {

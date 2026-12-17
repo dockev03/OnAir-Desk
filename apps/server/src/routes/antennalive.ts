@@ -2,13 +2,16 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   ANTENNALIVE_API_VERSION,
   ANTENNALIVE_BODY_LIMIT,
+  antennaliveOnAirSchema,
   antennaliveStateSchema,
   type AntennaliveHello,
   type ConnectorTokenCreated,
   type ConnectorTokenStatus,
+  type OnAirResponse,
 } from '@onair-desk/shared';
 import { requireAdmin } from '../auth/identity.js';
 import { bearerToken, hashToken, randomToken } from '../auth/tokens.js';
+import { DEFAULT_STUDIO_ID } from '../db/studios.js';
 import { conflict, unauthorized } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { strictRateLimit, type RouteContext } from './context.js';
@@ -19,8 +22,9 @@ export const ANTENNALIVE_RATE_PER_MINUTE = 120;
 /**
  * AntennaLive (voir docs/api/onair-desk.openapi.yaml) : il pousse son état au serveur HTTPS
  * principal, authentifié par son jeton (`Authorization: Bearer`). Ni cookie ni session : ces
- * routes ignorent l'identité de navigateur (`bearerOnly`). Le voyant On Air passe, lui, par
- * l'écoute dédiée aux connecteurs (POST /api/onair, voir connectors/ingest.ts).
+ * routes ignorent l'identité de navigateur (`bearerOnly`). Le voyant On Air (POST /api/onair)
+ * est servi ici aussi, pour le seul jeton AntennaLive : AntennaLive n'a qu'une adresse HTTPS et
+ * son jeton ne circule jamais en clair. L'écoute des connecteurs l'accepte toujours (ingest.ts).
  */
 export function registerAntennaliveRoutes(app: FastifyInstance, ctx: RouteContext) {
   const { repos, config } = ctx;
@@ -86,5 +90,16 @@ export function registerAntennaliveRoutes(app: FastifyInstance, ctx: RouteContex
       throw conflict('antennalive_not_source');
     }
     return reply.code(204).send();
+  });
+
+  /**
+   * Voyant On Air piloté par le micro d'AntennaLive : `on` ou `off` seulement (idempotent, un
+   * `on` répété ne remet pas `since` à zéro). Même effet que sur l'écoute des connecteurs.
+   * Le jeton On Air (Stream Deck) n'est pas accepté ici : il reste sur l'écoute dédiée.
+   */
+  app.post('/api/onair', machine, async (req): Promise<OnAirResponse> => {
+    const { state } = parse(antennaliveOnAirSchema, req.body);
+    const result = ctx.onAir.set(DEFAULT_STUDIO_ID, state, 'http', null);
+    return { on: result.on, since: result.since };
   });
 }

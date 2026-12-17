@@ -36,7 +36,8 @@
 - [ ] **Liaison réelle** : adresse HTTPS interne d'OnAir-Desk renseignée dans AntennaLive, certificat racine de l'autorité interne installé sur son poste, jeton `antennalive` généré ; `GET /api/connectors/antennalive` répond `{"ok":true,"version":1}`.
 - [ ] Vérifier qu'AntennaLive envoie **exactement** le schéma `State` v1 (noms de champs, millisecondes, `elapsedMs`) : sinon, adapter le contrat avant mise en service.
 - [ ] Fréquence d'envoi d'AntennaLive (changement de titre seulement, ou périodique) et effet de la latence réseau sur le temps restant affiché.
-- [ ] Voyant On Air piloté par AntennaLive (`on` / `off` sur l'écoute des connecteurs) : comportement face au Stream Deck (la dernière action l'emporte).
+- [ ] Voyant On Air piloté par AntennaLive (`on` / `off` par `POST /api/onair` sur le serveur HTTPS principal) : comportement face au Stream Deck (la dernière action l'emporte).
+- [x] Banc de liaison (17/12/2026) : transport réel d'AntennaLive contre l'image Docker. Écarts trouvés et corrigés : `elapsedMs` envoyé pour le titre à venir et pour un titre non lancé (corrigé côté AntennaLive), voyant On Air envoyé en HTTPS au serveur principal (route ajoutée ici), état renvoyé périodiquement (AntennaLive).
 
 ### Régie (étape 10, `docs/plan-etape-10.md`)
 
