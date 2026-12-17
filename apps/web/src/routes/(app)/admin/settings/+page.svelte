@@ -720,7 +720,7 @@
           <code class="token" data-testid="antennalive-token">{newAlToken}</code>
         {/if}
         <div>
-          <button type="button" onclick={generateAlToken}
+          <button type="button" onclick={generateAlToken} data-testid="antennalive-token-generate"
             >{alToken.configured
               ? t('settings.radiodjTokenRegenerate')
               : t('settings.radiodjTokenGenerate')}</button
