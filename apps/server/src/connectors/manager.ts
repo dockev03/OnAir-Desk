@@ -1,5 +1,6 @@
 import type {
   AirState,
+  AntennaliveState,
   AutomationSource,
   AzuracastSettings,
   ConnectedSource,
@@ -16,6 +17,7 @@ import {
   type AzuracastAccess,
   type AzuracastClient,
 } from './azuracast/client.js';
+import { AntennaliveConnector } from './antennalive/connector.js';
 import { AzuracastConnector } from './azuracast/connector.js';
 import { RadiodjConnector } from './radiodj/connector.js';
 import { MysqlRadiodjReader, type RadiodjReader } from './radiodj/reader.js';
@@ -92,6 +94,8 @@ function createConnector(
         settings.azuracast.station,
         settings.azuracast.streamDelaySeconds * 1000,
       );
+    case 'antennalive':
+      return new AntennaliveConnector();
   }
 }
 
@@ -104,6 +108,9 @@ function configKey(source: ConnectedSource, settings: Settings): string {
       return `radiodj:${JSON.stringify(settings.radiodj)}:${settings.timezone}`;
     case 'azuracast':
       return `azuracast:${JSON.stringify(settings.azuracast)}`;
+    case 'antennalive':
+      // Aucun paramètre : l'état est poussé par AntennaLive.
+      return 'antennalive';
   }
 }
 
@@ -199,6 +206,11 @@ class SourceSlot {
     this.lastSignal = { title, at };
     if (this.connector && !this.failing) this.connector.signal?.(at, title);
     else this.host.changed();
+  }
+
+  /** État poussé (AntennaLive) : transmis au connecteur en marche. */
+  push(state: AntennaliveState): void {
+    if (this.connector && !this.failing) this.connector.push?.(state);
   }
 
   /** Mode dégradé : seul le nom du titre est connu (ni durée, ni heure de début). */
@@ -346,6 +358,20 @@ export class AutomationManager {
       if (slot.source !== source) continue;
       found = true;
       slot.signal(title);
+    }
+    return found;
+  }
+
+  /**
+   * État poussé par l'automation (AntennaLive). Transmis à la source concernée, à l'antenne ou
+   * non. Renvoie faux si elle n'est pas en service (état ignoré).
+   */
+  push(source: AutomationSource, state: AntennaliveState): boolean {
+    let found = false;
+    for (const slot of this.slots.values()) {
+      if (slot.source !== source) continue;
+      found = true;
+      slot.push(state);
     }
     return found;
   }

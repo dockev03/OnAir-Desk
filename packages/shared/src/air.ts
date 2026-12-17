@@ -8,10 +8,16 @@ import type { RunState } from './tracking.js';
  */
 
 /** Sources d'automation disponibles. */
-export const AUTOMATION_SOURCES = ['none', 'simulator', 'radiodj', 'azuracast'] as const;
+export const AUTOMATION_SOURCES = [
+  'none',
+  'simulator',
+  'radiodj',
+  'azuracast',
+  'antennalive',
+] as const;
 export type AutomationSource = (typeof AUTOMATION_SOURCES)[number];
 /** Sources réelles (tout sauf « aucune ») : celles que la bascule direct / hors direct accepte. */
-export const CONNECTED_SOURCES = ['simulator', 'radiodj', 'azuracast'] as const;
+export const CONNECTED_SOURCES = ['simulator', 'radiodj', 'azuracast', 'antennalive'] as const;
 export type ConnectedSource = (typeof CONNECTED_SOURCES)[number];
 
 export const SIMULATOR_SPEED_MAX = 60;

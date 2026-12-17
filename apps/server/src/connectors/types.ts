@@ -1,4 +1,4 @@
-import type { Track } from '@onair-desk/shared';
+import type { AntennaliveState, Track } from '@onair-desk/shared';
 
 /** Ce qu'un connecteur transmet au cœur à chaque changement. */
 export interface AutomationUpdate {
@@ -36,4 +36,9 @@ export interface AutomationConnector {
    * Facultatif : seuls les connecteurs alimentés par un signal (RadioDJ) l'implémentent.
    */
   signal?(receivedAt: number, title: string): void;
+  /**
+   * État complet poussé par l'automation (titre en cours, à venir), déjà validé.
+   * Facultatif : seuls les connecteurs alimentés par envoi d'état (AntennaLive) l'implémentent.
+   */
+  push?(state: AntennaliveState): void;
 }
