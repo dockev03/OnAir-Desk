@@ -385,4 +385,15 @@ export const migrations: string[] = [
     PRIMARY KEY (run_id, uid)
   );
   `,
+  /* 13 — connecteur AntennaLive : jeton entrant « antennalive » (données reprises) */ `
+  CREATE TABLE connector_tokens_new (
+    connector  TEXT PRIMARY KEY CHECK (connector IN ('radiodj', 'onair', 'antennalive')),
+    token_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  INSERT INTO connector_tokens_new (connector, token_hash, created_at)
+    SELECT connector, token_hash, created_at FROM connector_tokens;
+  DROP TABLE connector_tokens;
+  ALTER TABLE connector_tokens_new RENAME TO connector_tokens;
+  `,
 ];

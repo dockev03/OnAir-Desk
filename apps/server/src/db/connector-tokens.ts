@@ -1,8 +1,12 @@
 import type { Db } from './database.js';
 import { nowIso } from '../lib/time.js';
 
-/** Connecteurs entrants authentifiés par un jeton : plugin RadioDJ, déclencheur On Air. */
-export type IncomingConnector = 'radiodj' | 'onair';
+/**
+ * Connecteurs entrants authentifiés par un jeton : plugin RadioDJ, déclencheur On Air,
+ * AntennaLive (état poussé et voyant On Air).
+ */
+export const INCOMING_CONNECTORS = ['radiodj', 'onair', 'antennalive'] as const;
+export type IncomingConnector = (typeof INCOMING_CONNECTORS)[number];
 
 /**
  * Jetons des connecteurs entrants : un par connecteur, stocké haché, remplacé à chaque
