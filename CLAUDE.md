@@ -9,6 +9,7 @@
 - `docs/plan-etape-N.md` (1 à 11), `docs/plan-conducteur-enrichi.md` : plan et bilan de chaque étape (décisions de détail).
 - `docs/cadrage-radiodj.md` : constats RadioDJ (plugin, tables, limites).
 - `docs/a-faire.md` : vérifications et décisions en attente, **à tenir à jour à chaque évolution**.
+- `docs/api/onair-desk.openapi.yaml` : contrat de l'API AntennaLive (état poussé, voyant On Air).
 - `docs/plan-acces-distant.md` : proposition **non validée** d'accès extérieur.
 - `docs/maquette-ecran-studio-v3.html` : maquette validée. `docs/transcription-cadrage.md` : archive.
 
@@ -25,7 +26,7 @@ TypeScript partout : Node 24 + Fastify, WebSocket, SvelteKit statique (Svelte 5 
 - `/studio` (afficheur) n'importe pas TipTap : vérifier son poids après modification. Aucune ressource externe sur l'afficheur.
 - Calculs de temps : fonctions pures dans `packages/shared`, jamais dupliquées. Nouvelle donnée temps réel : la brancher sur l'état antenne central versionné (par studio), pas sur le WebSocket.
 - Connecteurs d'automation : implémenter `AutomationConnector` (`connectors/types.ts`), l'ajouter au gestionnaire, modèle = simulateur. Nouvelle action journalisée → catalogue `packages/shared/src/audit.ts`.
-- Signal entrant d'un équipement : route sur l'écoute dédiée `connectors/ingest.ts`, jamais sur le serveur principal. SQL RadioDJ testé contre un vrai MariaDB (job CI `mariadb`, ou `MARIADB_TEST_URL` en local).
+- Signal entrant d'un équipement : route sur l'écoute dédiée `connectors/ingest.ts`, jamais sur le serveur principal. Seule exception validée : l'état poussé par AntennaLive (`routes/antennalive.ts`, `bearerOnly`, contrat `docs/api/onair-desk.openapi.yaml`). SQL RadioDJ testé contre un vrai MariaDB (job CI `mariadb`, ou `MARIADB_TEST_URL` en local).
 - Droits (réalisateur, kiosk…) contrôlés **côté serveur** sur chaque route et message WebSocket ; écritures sensibles tracées dans `audit_log`.
 - Écran studio : orange = bientôt, rouge = maintenant (seul code couleur d'alerte) ; respecter `prefers-reduced-motion` ; jamais d'écran blanc en cas de coupure.
 - Tests e2e : `e2e/*.e2e.ts` (Playwright, serveur compilé sur base temporaire) ; chaque évolution ajoute ses scénarios.

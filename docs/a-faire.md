@@ -2,7 +2,7 @@
 
 > Vérifications, tests et décisions en attente qui **ne bloquent pas** les étapes suivantes.
 > Cocher au fur et à mesure ; un écart constaté donne une branche `fix/…`.
-> Dernière mise à jour : après la CI de publication GHCR.
+> Dernière mise à jour : après le connecteur AntennaLive.
 
 ## 1. Vérifications sur l'installation réelle
 
@@ -30,6 +30,13 @@
 - [ ] Vérifier ce que sait envoyer la **console** (requête `POST` avec en-tête, ou adresse seule).
 - [ ] Ouvrir l'écoute des connecteurs (`CONNECTOR_HTTP_PORT`, `CONNECTOR_BIND`) si ce n'est pas déjà fait pour RadioDJ, puis générer le jeton On Air.
 - [ ] Renseigner la **météo** (Open-Meteo, ville et coordonnées de la station) et les **cartes de liners** (les exemples fournis sont inactifs, à adapter).
+
+### AntennaLive (`docs/api/onair-desk.openapi.yaml`)
+
+- [ ] **Liaison réelle** : adresse HTTPS interne d'OnAir-Desk renseignée dans AntennaLive, certificat racine de l'autorité interne installé sur son poste, jeton `antennalive` généré ; `GET /api/connectors/antennalive` répond `{"ok":true,"version":1}`.
+- [ ] Vérifier qu'AntennaLive envoie **exactement** le schéma `State` v1 (noms de champs, millisecondes, `elapsedMs`) : sinon, adapter le contrat avant mise en service.
+- [ ] Fréquence d'envoi d'AntennaLive (changement de titre seulement, ou périodique) et effet de la latence réseau sur le temps restant affiché.
+- [ ] Voyant On Air piloté par AntennaLive (`on` / `off` sur l'écoute des connecteurs) : comportement face au Stream Deck (la dernière action l'emporte).
 
 ### Régie (étape 10, `docs/plan-etape-10.md`)
 

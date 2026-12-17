@@ -16,6 +16,7 @@
 
 - RadioDJ : titre en cours et à venir, heure de démarrage, alerte de fin de titre, repères intro / outro, talk-over, titres musicaux dans les conducteurs.
 - AzuraCast : titre en cours et à venir 24 h/24 ; bascule automatique ou forcée entre la source du direct (RadioDJ) et AzuraCast.
+- AntennaLive : le logiciel d'antenne pousse lui-même son état (titre en cours et à venir) et pilote le voyant On Air, avec un jeton dédié.
 - Écran studio hors émission : écran de veille (horloge, On Air, titre en cours, prochaine émission), protection contre l'usure, dispositions toutes prêtes (Animateur seul, Émission avec régie, Interview), indicateur de connexion discret.
 
 - On Air : voyant ON AIR piloté par une API (bouton du Stream Deck, de la console ou d'un logiciel) ou par un bouton de secours, chronomètre micro ouvert.
@@ -95,7 +96,7 @@ Puis, dans _Environment variables_, renseigner au minimum `ONAIR_DESK_VERSION` e
 
 | Variable             | Exemple                                       | Rôle                                                                              |
 | -------------------- | --------------------------------------------- | --------------------------------------------------------------------------------- |
-| `ONAIR_DESK_VERSION` | `0.11.0`                                      | Version de l'image (sans le « v »). Par défaut `latest` ; la fixer est conseillé. |
+| `ONAIR_DESK_VERSION` | `0.12.0`                                      | Version de l'image (sans le « v »). Par défaut `latest` ; la fixer est conseillé. |
 | `PUBLIC_ORIGIN`      | `https://onair-desk.lan,https://192.168.1.20` | **Obligatoire.** Toutes les adresses utilisées par l'afficheur et les postes.     |
 | `TLS_HOSTNAMES`      | _(vide)_                                      | Noms et IP du certificat ; par défaut ceux de `PUBLIC_ORIGIN`.                    |
 | `HOST_PORT`          | `443`                                         | Port publié sur la Debian.                                                        |
@@ -264,6 +265,27 @@ curl http://<adresse-de-la-debian>:8780/api/onair -H "Authorization: Bearer <jet
 - **Répétition** : « Répéter » (appui long) sur un conducteur de l'écran studio, ou « Répéter sur l'écran studio » dans l'éditeur. Heures comptées depuis le lancement ; On Air, bilan et main courante ne sont pas touchés. Refusée pendant une émission ou On Air allumé, arrêtée à l'allumage du On Air. Les durées mesurées (5 dernières répétitions) se reprennent dans l'éditeur.
 - **Bilan d'émission** : bouton _Bilan_ du conducteur (et de la page Régie) : heures et durées prévues / réelles, écarts, éléments non pointés ou modifiés en direct, main courante. « Clore l'émission » le fige (sinon, clôture automatique 30 minutes après la fin). Imprimable / PDF.
 
+### 13. AntennaLive (facultatif)
+
+AntennaLive **pousse** son état à OnAir-Desk : il n'est jamais interrogé, aucun paramètre de connexion à saisir. Contrat de l'API : [`docs/api/onair-desk.openapi.yaml`](docs/api/onair-desk.openapi.yaml).
+
+1. _Administration_ → **Paramètres** → Source d'automation **AntennaLive** (source unique, ou l'une des deux sources de la bascule direct / hors direct), enregistrer.
+2. **Générer le jeton** AntennaLive (montré une seule fois, stocké haché, régénérable). Il est distinct des jetons RadioDJ et On Air.
+3. Dans AntennaLive, renseigner l'adresse **HTTPS** du serveur principal et le jeton (en-tête `Authorization: Bearer <jeton>`). Le poste AntennaLive doit faire confiance à l'autorité interne : installer le [certificat racine](#5-certificat-racine-https).
+
+```bash
+# Contrôle de la liaison et du jeton : {"ok":true,"version":1}
+curl https://<adresse>/api/connectors/antennalive -H "Authorization: Bearer <jeton>"
+# État (à chaque changement de titre, et de préférence toutes les 10 à 30 s) : 204
+curl -X PUT https://<adresse>/api/connectors/antennalive/state \
+  -H "Authorization: Bearer <jeton>" -H "Content-Type: application/json" \
+  -d '{"version":1,"nowPlaying":{"title":"Titre","artist":"Artiste","durationMs":214000,"elapsedMs":42000,"introMs":12000,"outroMs":null},"next":{"title":"Suivant","artist":"Artiste","durationMs":187000}}'
+```
+
+L'heure de début du titre en cours est calculée par le serveur (`heure serveur − elapsedMs`) à chaque envoi : un renvoi, même identique, recale le temps restant. Si AntennaLive se tait, l'écran garde le dernier état reçu. Réponses : `400` corps invalide (version autre que 1, champ inconnu…), `401` jeton absent ou invalide, `409` AntennaLive n'est pas la source choisie, `413` plus de 4 Kio, `429` plus de 120 requêtes par minute.
+
+**Voyant On Air** : avec le même jeton, `POST /api/onair` sur l'**écoute des connecteurs** (`CONNECTOR_HTTP_PORT`, voir [On Air](#10-on-air-météo-et-liners)), corps `{"state":"on"}` ou `{"state":"off"}` ; un `on` répété ne remet pas le chronomètre micro à zéro.
+
 ### Mise à jour
 
 1. Vérifier qu'une nouvelle version est publiée (GitHub → _Packages_ → `onair-desk`) et lire ses notes (_Releases_).
@@ -299,6 +321,7 @@ Le nom exact du volume est visible dans Portainer → _Volumes_. **La sauvegarde
 - AzuraCast (facultatif) : connexions **sortantes** seulement, en HTTPS avec certificat **toujours vérifié** ; clé API facultative en variable d'environnement, liée à un compte **sans droit d'administration**, jamais journalisée ni renvoyée.
 - On Air : API sur l'écoute dédiée aux connecteurs (fermée par défaut), jeton stocké haché, débit limité ; appel simple (jeton dans l'adresse) désactivé par défaut. Bouton de l'écran studio : appui long, tracé, désactivable.
 - Météo : connexion **sortante** vers Open-Meteo seulement ; l'afficheur n'a pas besoin d'Internet.
+- AntennaLive (facultatif) : routes **entrantes sur le serveur HTTPS principal** (`/api/connectors/antennalive…`), authentifiées par un jeton dédié stocké haché (sans cookie ni contrôle `Origin`), corps de 4 Kio au plus et validé strictement, débit limité ; jeton jamais journalisé. Son voyant On Air passe par l'écoute des connecteurs, où le jeton circule en clair sur le réseau local.
 - Régie : envois réservés à l'admin et aux comptes « Réalisateur », vérifiés côté serveur sur chaque route ; le WebSocket reste en lecture seule ; texte brut borné (aucun HTML) ; débit limité par compte ; tout est tracé. Seule écriture de l'écran studio pour la régie : l'accusé « Vu » (désactivable).
 - Suivi du temps : l'écran studio peut lancer et arrêter une répétition (appui long, tracé, désactivable), jamais pendant une émission ni On Air allumé. Aucune nouvelle connexion réseau.
 - RadioDJ (facultatif) : base lue avec un compte **SELECT seul** ; port HTTP dédié aux connecteurs **fermé par défaut**, limité à la route du signal (jeton stocké haché, limitation de débit). Son jeton circule en clair sur le réseau local : la requête n'est qu'un signal, la base fait foi.

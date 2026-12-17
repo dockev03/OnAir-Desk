@@ -139,6 +139,11 @@ Constats vérifiés sur RadioDJ 3.0.0.5 / MariaDB 11.4 : voir `docs/cadrage-radi
 - Sert à afficher le titre en cours **sur l'écran de veille** et hors des émissions en direct.
 - Constats (étape 8) : AzuraCast Rolling sur un VPS distant, station publique, certificat auto-signé ; le direct RadioDJ passe par AzuraCast en DJ / streamer. Connexions **sortantes** seulement (flux SSE + relecture toutes les 30 s), certificat toujours vérifié (`AZURACAST_CA_FILE` ou Let's Encrypt), clé API facultative (`AZURACAST_API_KEY`, compte sans droit d'administration). Voir `docs/plan-etape-8.md`.
 
+### AntennaLive — état poussé (`docs/api/onair-desk.openapi.yaml`)
+- Logiciel d'antenne qui **pousse** son état (titre en cours avec temps écoulé, titre à venir) : `PUT /api/connectors/antennalive/state` sur le **serveur HTTPS principal**, schéma `State` version 1 (champs inconnus refusés). Jamais interrogé ; sans envoi, le dernier état reste affiché.
+- Heure de début calculée par le serveur (`heure serveur − elapsedMs`), recalée à chaque envoi.
+- **Jeton dédié** `antennalive` (Paramètres, stocké haché, régénérable), distinct des jetons RadioDJ et On Air ; il pilote aussi le voyant On Air (`on` / `off`) par l'écoute des connecteurs.
+
 ### On Air — réalisé à l'étape 9 (`docs/plan-etape-9.md`)
 - API sur l'**écoute dédiée aux connecteurs** : `POST /api/onair` avec `{"state":"on"}`, `{"state":"off"}` ou `{"state":"toggle"}`, `GET /api/onair` pour l'état ; appel simple (`GET /api/onair/toggle?token=…`) désactivé par défaut.
 - Sécurité : **jeton dédié** généré dans les Paramètres (stocké haché, régénérable ; écart assumé avec la variable d'environnement prévue d'abord), **réseau interne uniquement**, validation stricte.
@@ -262,6 +267,7 @@ Règles de travail (branches, validation, étapes courtes) : voir `CLAUDE.md`.
   - **Base RadioDJ** : ouverte au réseau par la station, pour la seule adresse du serveur, avec un compte `SELECT` seul.
   - **API On Air** (étape 9) : sur l'écoute des connecteurs (fermée par défaut), jeton haché ; l'appel simple met le jeton dans l'adresse (désactivé par défaut). Le kiosk peut allumer / éteindre le On Air (appui long, tracé, désactivable).
   - **Météo** (étape 9) : connexion **sortante** du serveur vers Open-Meteo.
+  - **AntennaLive** : premières routes **entrantes d'un logiciel tiers sur le serveur HTTPS principal** (`GET /api/connectors/antennalive`, `PUT …/state`), hors du contrôle `Origin` (authentification par jeton seul, cookies ignorés) ; jeton haché, vérifié avant lecture du corps, 4 Kio, 120 requêtes/min. Un jeton volé permet d'afficher de faux titres sur l'écran studio (rien d'autre). Le même jeton allume / éteint le On Air via l'écoute des connecteurs, où il **circule en clair** sur le réseau local : à régénérer en cas de doute.
   - **Suivi du temps** (étape 11) : l'écran studio peut lancer / arrêter une répétition (appui long, tracé, désactivable), jamais pendant une émission ni On Air allumé.
   - **Régie** (étape 10) : nouveaux droits d'écriture (envoi à l'écran studio, modification du conducteur à l'antenne d'un collègue) réservés à l'admin et aux réalisateurs, vérifiés côté serveur et tracés ; accusé « Vu » depuis le kiosk (désactivable).
   - **AzuraCast** (étape 8) : connexion **sortante** du serveur vers le VPS AzuraCast (HTTPS, certificat toujours vérifié) ; clé API éventuelle liée à un compte AzuraCast **sans droit d'administration**.
@@ -283,7 +289,7 @@ L'exemple de départ (Vichy, RadioDJ, AzuraCast) est **une configuration parmi d
 
 ### Connecteurs interchangeables
 Le cœur ne connaît qu'une **interface commune** (ex. « titre en cours », « titre à venir », « intro/outro », « état On Air », « météo actuelle »). Un connecteur par source :
-- **Automation** : RadioDJ (premier), **AzuraCast**, puis connecteur **générique** (HTTP entrant / fichier XML-JSON surveillé), puis éventuellement mAirList, Rivendell, etc.
+- **Automation** : RadioDJ (premier), **AzuraCast**, **AntennaLive** (état poussé), puis connecteur **générique** (HTTP entrant / fichier XML-JSON surveillé), puis éventuellement mAirList, Rivendell, etc.
 - **Météo** : Open-Meteo, Météo-France, aucun.
 - **On Air** : route HTTP, GPIO, bouton manuel.
 
