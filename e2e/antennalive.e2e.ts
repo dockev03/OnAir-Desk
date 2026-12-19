@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import type { OnAirResponse } from '@onair-desk/shared';
+import type { AntennaliveRundown, OnAirResponse } from '@onair-desk/shared';
 import { ADMIN, TestServer, createShowNow } from './server.js';
 
 /**
@@ -13,13 +13,14 @@ const server = new TestServer(3199, { CONNECTOR_HTTP_PORT: String(CONNECTOR_PORT
 let api: APIRequestContext;
 let deviceToken: string;
 let alToken: string;
+let rundownId: number;
 
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
   await server.start();
   api = await server.setupAdmin();
-  await createShowNow(api);
+  rundownId = await createShowNow(api);
   deviceToken = (await (await api.post('/api/devices', { data: { name: 'Afficheur' } })).json())
     .token;
 });
@@ -96,9 +97,9 @@ test('état poussé : titre en cours, temps restant et titre à venir sur l’é
   const hello = await fetch(`${server.url}/api/connectors/antennalive`, {
     headers: { authorization: `Bearer ${alToken}` },
   });
-  expect(await hello.json()).toEqual({ ok: true, version: 2 });
+  expect(await hello.json()).toEqual({ ok: true, version: 3 });
   expect((await pushState('faux', state(0))).status).toBe(401);
-  expect((await pushState(alToken, { ...state(0), version: 3 })).status).toBe(400);
+  expect((await pushState(alToken, { ...state(0), version: 4 })).status).toBe(400);
   const withoutPaused = stateV2(0, false);
   expect(
     (
@@ -168,4 +169,68 @@ test('voyant On Air : même adresse HTTPS que l’état, comme AntennaLive l’e
   expect(((await (await onair('off')).json()) as OnAirResponse).on).toBe(false);
   await expect(lamp).not.toHaveClass(/\bon\b/);
   await page.close();
+});
+
+test('conducteur de l’écran studio et passage réel par identifiant de ligne (version 3)', async () => {
+  const call = (method: string, path: string, token: string, body?: unknown) =>
+    fetch(`${server.url}/api/connectors/antennalive${path}`, {
+      method,
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  expect((await call('GET', '/rundown', 'faux')).status).toBe(401);
+  // Aucun conducteur sur l'écran studio.
+  const none = await call('GET', '/rundown', alToken);
+  expect(none.status).toBe(404);
+  expect(await none.json()).toMatchObject({ error: 'rundown_not_found' });
+
+  expect((await api.post('/api/prompter', { data: { rundownId, itemUid: 'emission' } })).ok()).toBe(
+    true,
+  );
+  const res = await call('GET', '/rundown', alToken);
+  expect(res.status).toBe(200);
+  const rundown = (await res.json()) as AntennaliveRundown;
+  expect(rundown).toMatchObject({ id: String(rundownId), name: 'Émission en cours' });
+  expect(rundown.items).toEqual([
+    {
+      id: 'emission',
+      kind: 'audio',
+      title: 'Émission',
+      artist: null,
+      durationMs: 7_200_000,
+      cut: false,
+    },
+  ]);
+
+  // État version 3 avec la référence de la ligne en cours.
+  const v3 = {
+    version: 3,
+    live: true,
+    nowPlaying: {
+      ...state(0).nowPlaying,
+      elapsedMs: 1_000,
+      paused: false,
+      rundownItem: { rundownId: rundown.id, itemId: 'emission' },
+    },
+    next: null,
+  };
+  expect((await call('PUT', '/state', alToken, v3)).status).toBe(204);
+
+  const event = '3f1c2b4e-8a6d-4f0e-9b1a-2d7c5e9a1b01';
+  const play = { rundownId: rundown.id, itemId: 'emission', startedAt: '2026-12-19T10:15:12.345Z' };
+  expect((await call('PUT', `/plays/${event}`, alToken, play)).status).toBe(204);
+  expect((await call('PUT', `/plays/${event}`, alToken, play)).status).toBe(204);
+  const conflict = await call('PUT', `/plays/${event}`, alToken, {
+    ...play,
+    startedAt: '2026-12-19T10:15:13.345Z',
+  });
+  expect(conflict.status).toBe(409);
+  expect(await conflict.json()).toMatchObject({ error: 'event_conflict' });
+  const unknown = await call('PUT', `/plays/${event.replace(/1$/, '2')}`, alToken, {
+    ...play,
+    itemId: 'inconnue',
+  });
+  expect(unknown.status).toBe(404);
+  expect(await unknown.json()).toMatchObject({ error: 'rundown_item_not_found' });
+  expect((await call('PUT', '/plays/pas-un-uuid', alToken, play)).status).toBe(400);
 });

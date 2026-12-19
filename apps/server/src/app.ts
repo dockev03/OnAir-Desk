@@ -4,6 +4,7 @@ import fastifyHelmet from '@fastify/helmet';
 import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyWebsocket from '@fastify/websocket';
 import { AirStateStore } from './air/state.js';
+import { AntennaliveService } from './antennalive.js';
 import type { Config } from './config.js';
 import { AutomationManager, type ConnectorDeps } from './connectors/manager.js';
 import { WeatherManager, type WeatherDeps } from './connectors/weather/manager.js';
@@ -76,6 +77,7 @@ export async function buildApp(opts: AppOptions): Promise<App> {
   const library = new Library(repos, hub);
   const air = new AirStateStore(hub);
   const rundowns = new Rundowns(repos, library, air);
+  const runs = new RunService(repos, air, library);
   const ctx: RouteContext = {
     config,
     repos,
@@ -92,7 +94,8 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     }),
     onAir: new OnAirService(repos, air),
     regie: new RegieService(repos, air),
-    runs: new RunService(repos, air, library),
+    runs,
+    antennalive: new AntennaliveService(repos, runs),
     weather: new WeatherManager(DEFAULT_STUDIO_ID, air, repos, Date.now, {
       openMeteoUrl: config.openMeteoUrl ?? undefined,
       ...opts.weatherDeps,

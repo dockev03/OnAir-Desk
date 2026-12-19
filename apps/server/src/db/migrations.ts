@@ -396,4 +396,28 @@ export const migrations: string[] = [
   DROP TABLE connector_tokens;
   ALTER TABLE connector_tokens_new RENAME TO connector_tokens;
   `,
+  /* 14 — AntennaLive v3 : identifiants de ligne jamais réattribués, passages réels par événement */ `
+  -- Journal des uid de chaque conducteur. Un uid retiré puis réintroduit reçoit une nouvelle
+  -- génération : l'identifiant exposé (uid, puis uid.N) n'est jamais réattribué à une autre ligne.
+  CREATE TABLE rundown_item_ids (
+    rundown_id INTEGER NOT NULL REFERENCES rundowns (id) ON DELETE CASCADE,
+    uid        TEXT    NOT NULL,
+    generation INTEGER NOT NULL DEFAULT 0,
+    active     INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    PRIMARY KEY (rundown_id, uid)
+  );
+  INSERT INTO rundown_item_ids (rundown_id, uid) SELECT rundown_id, uid FROM rundown_items;
+
+  -- Passages réels remontés par AntennaLive (heure UTC de la première trame audio, en ms).
+  -- L'UUID de l'événement est la clé : le contrôle et l'enregistrement sont un seul INSERT.
+  CREATE TABLE antennalive_plays (
+    event_id    TEXT    PRIMARY KEY,
+    rundown_id  INTEGER NOT NULL REFERENCES rundowns (id) ON DELETE CASCADE,
+    item_uid    TEXT    NOT NULL,
+    generation  INTEGER NOT NULL,
+    started_at  INTEGER NOT NULL,
+    received_at INTEGER NOT NULL
+  );
+  CREATE INDEX antennalive_plays_item ON antennalive_plays (rundown_id, item_uid, generation);
+  `,
 ];

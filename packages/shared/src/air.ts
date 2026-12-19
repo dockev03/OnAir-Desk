@@ -41,6 +41,12 @@ export interface Track {
    * pause. Les calculs de temps (timing.ts) s'en servent à la place de l'heure de début.
    */
   pausedElapsedMs?: number;
+  /**
+   * Version 3 d'AntennaLive : ligne du conducteur en cours (null : version 3 sans référence).
+   * Absent pour les autres sources et les versions 1 et 2 : le pointage par artiste / titre
+   * s'applique alors ; sinon les heures réelles viennent des passages (plays).
+   */
+  rundownItem?: { rundownId: string; itemId: string } | null;
 }
 
 export type SourceState = 'stopped' | 'ok' | 'error';

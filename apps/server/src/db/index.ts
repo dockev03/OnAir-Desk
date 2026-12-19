@@ -1,4 +1,5 @@
 import type { Db } from './database.js';
+import { AntennalivePlayRepo } from './antennalive-plays.js';
 import { AuditRepo } from './audit.js';
 import { ConnectorTokenRepo } from './connector-tokens.js';
 import { DeviceRepo } from './devices.js';
@@ -36,6 +37,7 @@ export interface Repos {
   weatherCache: WeatherCacheRepo;
   regie: RegieRepo;
   runs: RunRepo;
+  plays: AntennalivePlayRepo;
 }
 
 export function createRepos(db: Db): Repos {
@@ -58,6 +60,7 @@ export function createRepos(db: Db): Repos {
     weatherCache: new WeatherCacheRepo(db),
     regie: new RegieRepo(db),
     runs: new RunRepo(db),
+    plays: new AntennalivePlayRepo(db),
   };
 }
 

@@ -1,4 +1,5 @@
 import type { AirStateStore } from '../air/state.js';
+import type { AntennaliveService } from '../antennalive.js';
 import type { Config } from '../config.js';
 import type { AutomationManager } from '../connectors/manager.js';
 import type { Repos } from '../db/index.js';
@@ -30,6 +31,8 @@ export interface RouteContext {
   regie: RegieService;
   /** Déroulés : heures réelles de passage, répétitions, bilans (étape 11). */
   runs: RunService;
+  /** Contrat AntennaLive : conducteur de l'écran studio, passages réels par ligne. */
+  antennalive: AntennaliveService;
   /** Météo du studio par défaut. */
   weather: WeatherManager;
   throttle: LoginThrottle;

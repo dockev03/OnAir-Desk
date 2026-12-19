@@ -162,6 +162,19 @@ export class RunRepo {
     );
   }
 
+  /**
+   * Heure réelle venue d'un passage AntennaLive (premier passage chronologique) : remplace le
+   * pointage précédent de l'élément (écran ou artiste / titre), qui n'en est qu'une estimation.
+   */
+  setPassage(id: number, uid: string, at: number): void {
+    this.db
+      .prepare(
+        `INSERT INTO rundown_run_items (run_id, uid, started_at, source) VALUES (?, ?, ?, 'automation')
+         ON CONFLICT (run_id, uid) DO UPDATE SET started_at = excluded.started_at, source = 'automation'`,
+      )
+      .run(id, uid, at);
+  }
+
   /** Efface les passages (préparation avant l'heure de début : seul le dernier compte). */
   clearPassages(id: number): void {
     this.db.prepare('DELETE FROM rundown_run_items WHERE run_id = ?').run(id);
