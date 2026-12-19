@@ -13,3 +13,4 @@ export * from './weather.js';
 export * from './regie.js';
 export * from './tracking.js';
 export * from './antennalive.js';
+export * from './antennalive-catalog.js';

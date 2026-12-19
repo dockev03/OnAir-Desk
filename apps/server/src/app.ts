@@ -135,7 +135,15 @@ export async function buildApp(opts: AppOptions): Promise<App> {
     }
     const status = (err as { statusCode?: number }).statusCode;
     if (status && status >= 400 && status < 500) {
-      const code = status === 429 ? 'too_many_requests' : 'bad_request';
+      const body = (err as { code?: string }).code ?? '';
+      const code =
+        status === 429
+          ? 'too_many_requests'
+          : status === 413
+            ? 'payload_too_large'
+            : status === 400 && /^FST_ERR_CTP_(INVALID_JSON|EMPTY_JSON)/.test(body)
+              ? 'invalid_input'
+              : 'bad_request';
       return reply.code(status).send({ error: code });
     }
     req.log.error(err);

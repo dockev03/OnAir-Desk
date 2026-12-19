@@ -9,12 +9,13 @@
     parseItemDuration,
     rundownSchedule,
     secondsToTime,
+    songItemFields,
     songNumbers,
     sourcesInUse,
     type ItemScriptInfo,
     type ItemType,
     type Library,
-    type RadiodjSong,
+    type SongChoice,
     type Script,
   } from '@onair-desk/shared';
   import { api, errorCode } from '$lib/api.js';
@@ -22,7 +23,7 @@
   import { ownerKey, ownerName } from '$lib/library.js';
   import { newItemUid } from '$lib/rundowns.js';
   import { stationSettings } from '$lib/settings.svelte.js';
-  import { hasDetails, parseYear, toEdit, type EditItem } from './items.js';
+  import { hasDetails, parseYear, toEdit, type EditItem, type SongSource } from './items.js';
   import SongPicker from './SongPicker.svelte';
 
   /**
@@ -64,32 +65,48 @@
   let expanded = $state<Record<string, boolean>>({});
   const isOpen = (item: EditItem) => expanded[item.uid] ?? hasDetails(item);
 
-  // ---- Titre choisi dans la bibliothèque RadioDJ (si RadioDJ est la source) ------------
+  // ---- Titre choisi dans la bibliothèque RadioDJ ou le catalogue AntennaLive -----------
 
   $effect(() => {
     void stationSettings.load().catch(() => {});
   });
-  const radiodj = $derived(
-    stationSettings.value ? sourcesInUse(stationSettings.value).includes('radiodj') : false,
+  /** Sources de titres en service (RadioDJ, copie du catalogue AntennaLive). */
+  const songSources = $derived<SongSource[]>(
+    stationSettings.value
+      ? (['radiodj', 'antennalive'] as const).filter((s) =>
+          sourcesInUse(stationSettings.value!).includes(s),
+        )
+      : [],
   );
-  /** Élément dont la recherche de titre est ouverte. */
-  let picking = $state<string | null>(null);
+  /** Élément dont la recherche de titre est ouverte, et la source choisie. */
+  let picking = $state<{ uid: string; source: SongSource } | null>(null);
 
-  /** Titre, artiste, année, durée (jusqu'au point de mix), intro et type « titre » s'il existe. */
-  function pickSong(item: EditItem, song: RadiodjSong) {
-    item.title = song.title.slice(0, 120) || t('rundowns.newItemTitle');
-    item.artist = song.artist.slice(0, 120);
-    if (song.year !== null) {
-      item.year = song.year;
-      item.yearText = String(song.year);
+  function togglePicker(item: EditItem, source: SongSource) {
+    picking =
+      picking?.uid === item.uid && picking.source === source ? null : { uid: item.uid, source };
+  }
+
+  /**
+   * Titre, artiste, année, durée (jusqu'au point de mix), intro et type « titre » s'il existe,
+   * dans les bornes de l'éditeur. Avec AntennaLive, une année ou une intro que le titre ne
+   * renseigne pas efface l'ancienne valeur de la ligne ; avec RadioDJ elle est conservée.
+   */
+  function pickSong(item: EditItem, song: SongChoice, source: SongSource) {
+    const f = songItemFields(song, t('rundowns.newItemTitle'));
+    const replace = source === 'antennalive';
+    item.title = f.title;
+    item.artist = f.artist;
+    if (f.year !== null || replace) {
+      item.year = f.year;
+      item.yearText = f.year === null ? '' : String(f.year);
       item.yearInvalid = false;
     }
-    item.durationSeconds = Math.round(song.durationMs / 1000);
-    item.durationText = formatDuration(item.durationSeconds);
+    item.durationSeconds = f.durationSeconds;
+    item.durationText = formatDuration(f.durationSeconds);
     item.durationInvalid = false;
-    if (song.introMs !== null) {
-      item.introSeconds = Math.min(MAX_INTRO_SECONDS, Math.round(song.introMs / 1000));
-      item.introText = formatDuration(item.introSeconds);
+    if (f.introSeconds !== null || replace) {
+      item.introSeconds = f.introSeconds;
+      item.introText = f.introSeconds === null ? '' : formatDuration(f.introSeconds);
       item.introInvalid = false;
     }
     if (types.some((x) => x.id === 'titre')) item.typeId = 'titre';
@@ -333,13 +350,17 @@
                 >{t('rundowns.item.createScript')}</button
               >
             {/if}
-            {#if radiodj}
+            {#each songSources as source (source)}
               <button
                 type="button"
-                onclick={() => (picking = picking === item.uid ? null : item.uid)}
-                >{t('rundowns.item.pickSong')}</button
+                data-testid="pick-song-{source}"
+                aria-pressed={picking?.uid === item.uid && picking.source === source}
+                onclick={() => togglePicker(item, source)}
+                >{t(
+                  source === 'radiodj' ? 'rundowns.item.pickSong' : 'rundowns.item.pickSongCatalog',
+                )}</button
               >
-            {/if}
+            {/each}
             <button
               type="button"
               aria-expanded={isOpen(item)}
@@ -414,8 +435,14 @@
           {#if item.yearInvalid}
             <span class="invalid">{t('rundowns.item.yearInvalid')}</span>
           {/if}
-          {#if picking === item.uid}
-            <SongPicker onpick={(song) => pickSong(item, song)} onclose={() => (picking = null)} />
+          {#if picking?.uid === item.uid}
+            {#key picking.source}
+              <SongPicker
+                source={picking.source}
+                onpick={(song) => pickSong(item, song, picking!.source)}
+                onclose={() => (picking = null)}
+              />
+            {/key}
           {/if}
         </div>
         <div class="actions">
