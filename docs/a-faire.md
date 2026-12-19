@@ -34,7 +34,7 @@
 ### AntennaLive (`docs/api/onair-desk.openapi.yaml`)
 
 - [ ] **Liaison réelle** : adresse HTTPS interne d'OnAir-Desk renseignée dans AntennaLive, certificat racine de l'autorité interne installé sur son poste, jeton `antennalive` généré ; `GET /api/connectors/antennalive` répond `{"ok":true,"version":2}`.
-- [ ] **Proposition à confirmer (PO)** : priorité AntennaLive v2 sur AzuraCast. Un `live` v2 reçu depuis moins de 45 s prime sur l'indicateur AzuraCast, vrai ou faux ; passé ce délai, ou avec un client v1 (qui retire le `live`), la règle AzuraCast existante reprend la main. À valider avant la mise en service de la bascule avec AntennaLive.
+- [x] **Priorité validée par le PO** : AntennaLive v2 sur AzuraCast. Un `live` v2 reçu depuis moins de 45 s prime sur l'indicateur AzuraCast, vrai ou faux ; passé ce délai, ou avec un client v1 (qui retire le `live`), la règle AzuraCast existante reprend la main. À valider avant la mise en service de la bascule avec AntennaLive.
 - [ ] Vérifier qu'AntennaLive envoie **exactement** le schéma `StateV2` (ou `StateV1` pour l'état sans `live` ni `paused`) : noms de champs, millisecondes, `elapsedMs`, `paused` dans `nowPlaying` : sinon, adapter le contrat avant mise en service.
 - [ ] Fréquence d'envoi d'AntennaLive (changement de titre seulement, ou périodique) et effet de la latence réseau sur le temps restant affiché.
 - [ ] Voyant On Air piloté par AntennaLive (`on` / `off` par `POST /api/onair` sur le serveur HTTPS principal) : comportement face au Stream Deck (la dernière action l'emporte).

@@ -66,7 +66,7 @@ paths:
         - Reprise : le premier envoi en lecture recale l'heure de début depuis la position reçue.
         - `durationMs` reste la durée jusqu'au point de mix.
 
-        **Sélection de source (version 2, proposition à confirmer par le PO).** Un `live` reçu en
+        **Sélection de source (version 2, validée par le PO).** Un `live` reçu en
         version 2 prime, vrai ou faux, sur l'indicateur de la source hors direct (AzuraCast). Il
         expire **45 s** après le dernier PUT version 2 accepté : ensuite, ou avec un client version
         1 (qui retire le `live` précédent), la règle AzuraCast existante reprend la main. Cette
