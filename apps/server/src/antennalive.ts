@@ -1,8 +1,11 @@
 import {
   ANTENNALIVE_MAX_MS,
+  catalogQueryWords,
   antennaliveItemKind,
   itemSeconds,
   zonedToEpoch,
+  type AntennaliveCatalogSearch,
+  type AntennaliveCatalogTrack,
   type AntennalivePlay,
   type AntennaliveRundown,
 } from '@onair-desk/shared';
@@ -91,5 +94,21 @@ export class AntennaliveService {
       return this.runs.applyPlay(rundownId, ref.uid, first);
     })();
     if (studio !== null) this.runs.refresh(studio);
+  }
+
+  /**
+   * Remplace le catalogue par le lot reçu (déjà validé) et date la réception avec l'horloge du
+   * serveur. Un lot vide vide le catalogue : c'est une publication.
+   */
+  publishCatalog(tracks: readonly AntennaliveCatalogTrack[]): void {
+    this.repos.catalog.replace(tracks, new Date(this.now()).toISOString());
+  }
+
+  /** Recherche dans la copie locale (SQLite) : ni AntennaLive ni RadioDJ ne sont interrogés. */
+  searchCatalog(query: string): AntennaliveCatalogSearch {
+    return {
+      publishedAt: this.repos.catalog.publishedAt(),
+      tracks: this.repos.catalog.search(catalogQueryWords(query)),
+    };
   }
 }

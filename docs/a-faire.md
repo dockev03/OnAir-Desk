@@ -2,7 +2,7 @@
 
 > Vérifications, tests et décisions en attente qui **ne bloquent pas** les étapes suivantes.
 > Cocher au fur et à mesure ; un écart constaté donne une branche `fix/…`.
-> Dernière mise à jour : après AntennaLive 16b (version 3 : conducteur et passages réels).
+> Dernière mise à jour : après OAD-09 (catalogue de titres AntennaLive).
 
 ## 1. Vérifications sur l'installation réelle
 
@@ -37,6 +37,7 @@
 - [x] **Priorité validée par le PO** : AntennaLive v2 sur AzuraCast. Un `live` v2 reçu depuis moins de 45 s prime sur l'indicateur AzuraCast, vrai ou faux ; passé ce délai, ou avec un client v1 (qui retire le `live`), la règle AzuraCast existante reprend la main. À valider avant la mise en service de la bascule avec AntennaLive.
 - [ ] Vérifier qu'AntennaLive envoie **exactement** le schéma `StateV2` (ou `StateV1` pour l'état sans `live` ni `paused`) : noms de champs, millisecondes, `elapsedMs`, `paused` dans `nowPlaying` : sinon, adapter le contrat avant mise en service.
 - [ ] **AntennaLive 16b (OAD-08, OAD-10, version 3)** : décision produit sur la correspondance type natif → `kind` (`audio` / `microphone` / `note` ; `stop` et `comment` jamais émis aujourd'hui) et sur le mapping des horaires de station. Vérifier avec AntennaLive que `startedAt` (première trame audio) est bien en UTC avec millisecondes, qu'un événement reçu en retard doit modifier le bilan d'une émission déjà close (choix actuel), et qu'un événement sans déroulé d'antenne (émission pas démarrée côté écran) peut rester sans effet sur le bilan.
+- [ ] **Catalogue AntennaLive (OAD-09)** : à valider avec AntennaLive : un seul poste publie le catalogue ; lot complet à chaque publication (au plus 50 000 titres, 16 Mio, 6 envois/min) ; `durationMs` du cue-in au point de mix exploitable (sinon fin de plage), `introMs` depuis le cue-in, `mediaId` opaque et unique, étiquettes sans chemin ni note ; cadence de publication (changement de médiathèque et au moins toutes les 15 minutes, sinon l'éditeur avertit que la copie est ancienne). Vérifier sur la médiathèque réelle le temps d'une publication et de la recherche (le remplacement bloque le serveur environ 0,2 s mesuré en test à 50 000 titres). Recopier à l'identique `docs/api/onair-desk.openapi.yaml` côté AntennaLive.
 - [ ] Fréquence d'envoi d'AntennaLive (changement de titre seulement, ou périodique) et effet de la latence réseau sur le temps restant affiché.
 - [ ] Voyant On Air piloté par AntennaLive (`on` / `off` par `POST /api/onair` sur le serveur HTTPS principal) : comportement face au Stream Deck (la dernière action l'emporte).
 - [x] Banc de liaison (17/12/2026) : transport réel d'AntennaLive contre l'image Docker. Écarts trouvés et corrigés : `elapsedMs` envoyé pour le titre à venir et pour un titre non lancé (corrigé côté AntennaLive), voyant On Air envoyé en HTTPS au serveur principal (route ajoutée ici), état renvoyé périodiquement (AntennaLive).

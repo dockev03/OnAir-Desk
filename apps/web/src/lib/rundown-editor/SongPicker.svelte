@@ -1,41 +1,109 @@
 <script lang="ts">
-  import { formatDuration, type RadiodjSong } from '@onair-desk/shared';
+  import {
+    catalogCopyIsStale,
+    formatDuration,
+    type AntennaliveCatalogSearch,
+    type RadiodjSong,
+    type SongChoice,
+  } from '@onair-desk/shared';
   import { api, errorCode } from '$lib/api.js';
-  import { errorMessage, t } from '$lib/i18n/index.svelte.js';
+  import { errorMessage, i18n, t } from '$lib/i18n/index.svelte.js';
+  import { formatDate } from '$lib/library.js';
+  import type { SongSource } from './items.js';
 
-  /** Recherche d'un titre dans la bibliothèque RadioDJ (élément « titre » d'un conducteur). */
-  let { onpick, onclose }: { onpick: (song: RadiodjSong) => void; onclose: () => void } = $props();
+  /** Résultat affiché : le titre à insérer, sa clé et ses étiquettes (AntennaLive seulement). */
+  interface Entry {
+    key: string;
+    song: SongChoice;
+    tags: string[];
+  }
+
+  /**
+   * Recherche d'un titre pour un élément « titre » d'un conducteur. Le composant est recréé à
+   * chaque changement de source (état et recherches en cours repartent de zéro).
+   */
+  let {
+    source,
+    onpick,
+    onclose,
+  }: { source: SongSource; onpick: (song: SongChoice) => void; onclose: () => void } = $props();
 
   let query = $state('');
-  let songs = $state<RadiodjSong[] | null>(null);
+  let entries = $state<Entry[] | null>(null);
+  /** Date de la copie du catalogue (RFC 3339) ; null avant la première publication. */
+  let publishedAt = $state<string | null>(null);
+  /** Heure de la dernière réponse : sert à juger si la copie est ancienne. */
+  let answeredAt = $state(0);
   let error = $state('');
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Numéro de la dernière recherche : une réponse plus ancienne arrivée après est ignorée. */
   let seq = 0;
 
+  const fromRadiodj = (s: RadiodjSong): Entry => ({
+    key: String(s.id),
+    song: {
+      title: s.title,
+      artist: s.artist,
+      year: s.year,
+      durationMs: s.durationMs,
+      introMs: s.introMs,
+    },
+    tags: [],
+  });
+
   function search() {
     clearTimeout(timer);
     const q = query.trim();
+    // Toute réponse encore attendue devient obsolète.
+    const mine = ++seq;
     if (q.length < 2) {
-      songs = null;
+      entries = null;
+      error = '';
       return;
     }
     timer = setTimeout(async () => {
-      const mine = ++seq;
       try {
-        const found = await api<RadiodjSong[]>(
-          'GET',
-          `/api/radiodj/songs?q=${encodeURIComponent(q)}`,
-        );
-        if (mine === seq) {
-          songs = found;
-          error = '';
+        let found: Entry[];
+        if (source === 'antennalive') {
+          const res = await api<AntennaliveCatalogSearch>(
+            'GET',
+            `/api/antennalive/songs?q=${encodeURIComponent(q)}`,
+          );
+          if (mine !== seq) return;
+          publishedAt = res.publishedAt;
+          answeredAt = Date.now();
+          found = res.tracks.map((tr) => ({
+            key: tr.mediaId,
+            song: {
+              title: tr.title,
+              artist: tr.artist,
+              year: tr.year,
+              durationMs: tr.durationMs,
+              introMs: tr.introMs,
+            },
+            tags: tr.tags,
+          }));
+        } else {
+          const res = await api<RadiodjSong[]>(
+            'GET',
+            `/api/radiodj/songs?q=${encodeURIComponent(q)}`,
+          );
+          if (mine !== seq) return;
+          found = res.map(fromRadiodj);
         }
+        entries = found;
+        error = '';
       } catch (e) {
         if (mine === seq) error = errorMessage(errorCode(e));
       }
     }, 300);
   }
+
+  const stale = $derived(
+    source === 'antennalive' && entries !== null && catalogCopyIsStale(publishedAt, answeredAt),
+  );
+  const label = (e: Entry) =>
+    `${e.song.artist} — ${e.song.title}${e.song.year !== null ? ` (${e.song.year})` : ''}`;
 
   $effect(() => () => clearTimeout(timer));
 </script>
@@ -46,25 +114,44 @@
     <input
       type="search"
       autofocus
-      placeholder={t('rundowns.item.songSearch')}
-      aria-label={t('rundowns.item.songSearch')}
+      placeholder={t(
+        source === 'antennalive' ? 'rundowns.item.songSearchCatalog' : 'rundowns.item.songSearch',
+      )}
+      aria-label={t(
+        source === 'antennalive' ? 'rundowns.item.songSearchCatalog' : 'rundowns.item.songSearch',
+      )}
       bind:value={query}
       oninput={search}
       maxlength="100"
     />
     <button type="button" onclick={onclose}>{t('rundowns.item.songClose')}</button>
   </div>
+  {#if source === 'antennalive' && entries !== null && !error}
+    <p class="muted" data-testid="song-copy-date">
+      {publishedAt === null
+        ? t('rundowns.item.songCopyNone')
+        : t('rundowns.item.songCopyDate', { date: formatDate(publishedAt, i18n.locale) })}
+    </p>
+    {#if stale}
+      <p class="warning" role="status" data-testid="song-copy-stale">
+        {t('rundowns.item.songCopyStale')}
+      </p>
+    {/if}
+  {/if}
   {#if error}
     <p class="error" role="alert">{error}</p>
-  {:else if songs && songs.length === 0}
+  {:else if entries && entries.length === 0}
     <p class="muted">{t('rundowns.item.songNone')}</p>
-  {:else if songs}
+  {:else if entries}
     <ul>
-      {#each songs as song (song.id)}
+      {#each entries as entry (entry.key)}
         <li>
-          <button type="button" class="song" onclick={() => onpick(song)}>
-            <span>{song.artist} — {song.title}{song.year !== null ? ` (${song.year})` : ''}</span>
-            <span class="mono">{formatDuration(Math.round(song.durationMs / 1000))}</span>
+          <button type="button" class="song" onclick={() => onpick(entry.song)}>
+            <span>
+              {label(entry)}
+              {#each entry.tags as tag (tag)}<span class="tag">{tag}</span>{/each}
+            </span>
+            <span class="mono">{formatDuration(Math.round(entry.song.durationMs / 1000))}</span>
           </button>
         </li>
       {/each}
@@ -101,5 +188,15 @@
   }
   p {
     margin: 0;
+  }
+  .tag {
+    margin-left: 0.4rem;
+    padding: 0 0.35rem;
+    border-radius: 4px;
+    border: 1px solid var(--border, currentColor);
+    font-size: 0.8em;
+  }
+  .warning {
+    font-weight: 600;
   }
 </style>

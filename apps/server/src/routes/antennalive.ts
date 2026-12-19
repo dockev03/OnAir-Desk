@@ -1,26 +1,37 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   ANTENNALIVE_API_VERSION,
+  ANTENNALIVE_CATALOG_BODY_LIMIT,
   ANTENNALIVE_BODY_LIMIT,
+  antennaliveCatalogQuerySchema,
+  antennaliveCatalogSchema,
   antennaliveEventIdSchema,
   antennaliveOnAirSchema,
   antennalivePlaySchema,
   antennaliveStateSchema,
+  sourcesInUse,
+  type AntennaliveCatalogSearch,
   type AntennaliveHello,
   type AntennaliveRundown,
   type ConnectorTokenCreated,
   type ConnectorTokenStatus,
   type OnAirResponse,
 } from '@onair-desk/shared';
-import { requireAdmin } from '../auth/identity.js';
+import { requireAdmin, requireUser } from '../auth/identity.js';
 import { bearerToken, hashToken, randomToken } from '../auth/tokens.js';
 import { DEFAULT_STUDIO_ID } from '../db/studios.js';
-import { conflict, unauthorized } from '../lib/errors.js';
+import { badRequest, conflict, unauthorized } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { strictRateLimit, type RouteContext } from './context.js';
 
 /** Débit maximal par adresse sur les routes AntennaLive (un envoi d'état toutes les 0,5 s). */
 export const ANTENNALIVE_RATE_PER_MINUTE = 120;
+
+/** Débit de la publication du catalogue (OAD-09), propre à la route : 6 requêtes par minute et par adresse. */
+export const ANTENNALIVE_CATALOG_RATE_PER_MINUTE = 6;
+
+/** Nombre de chemins cités dans le message d'une erreur de validation (jamais de valeur). */
+const MAX_REPORTED_PATHS = 10;
 
 /**
  * AntennaLive (voir docs/api/onair-desk.openapi.yaml) : il pousse son état au serveur HTTPS
@@ -30,6 +41,8 @@ export const ANTENNALIVE_RATE_PER_MINUTE = 120;
  * routes ignorent l'identité de navigateur (`bearerOnly`). Le voyant On Air (POST /api/onair)
  * est servi ici aussi, pour le seul jeton AntennaLive : AntennaLive n'a qu'une adresse HTTPS et
  * son jeton ne circule jamais en clair. L'écoute des connecteurs l'accepte toujours (ingest.ts).
+ * Le catalogue de titres (PUT /api/connectors/antennalive/catalog, OAD-09) est publié par le même
+ * jeton ; le navigateur le cherche dans la copie SQLite (GET /api/antennalive/songs).
  */
 export function registerAntennaliveRoutes(app: FastifyInstance, ctx: RouteContext) {
   const { repos, config } = ctx;
@@ -122,5 +135,52 @@ export function registerAntennaliveRoutes(app: FastifyInstance, ctx: RouteContex
     const { state } = parse(antennaliveOnAirSchema, req.body);
     const result = ctx.onAir.set(DEFAULT_STUDIO_ID, state, 'http', null);
     return { on: result.on, since: result.since };
+  });
+
+  // ---- Catalogue de titres (OAD-09) -------------------------------------------------------
+
+  /**
+   * Remplace la copie locale du catalogue (une transaction), indépendamment de la source
+   * d'automation choisie. Jeton contrôlé avant la lecture du corps (jusqu'à 16 Mio) ; ni le
+   * jeton ni le contenu du lot ne sont journalisés, et l'erreur de validation ne cite que des
+   * chemins de champs.
+   */
+  app.put(
+    '/api/connectors/antennalive/catalog',
+    {
+      ...machine,
+      bodyLimit: ANTENNALIVE_CATALOG_BODY_LIMIT,
+      config: {
+        bearerOnly: true,
+        rateLimit: { max: ANTENNALIVE_CATALOG_RATE_PER_MINUTE, timeWindow: '1 minute' },
+      },
+    },
+    async (req, reply) => {
+      const parsed = antennaliveCatalogSchema.safeParse(req.body);
+      if (!parsed.success) {
+        const paths = [...new Set(parsed.error.issues.map((i) => i.path.join('.')))];
+        const shown = paths.slice(0, MAX_REPORTED_PATHS).join(', ');
+        throw badRequest(
+          'invalid_input',
+          `Champs invalides : ${shown}${paths.length > MAX_REPORTED_PATHS ? ', …' : ''}`,
+        );
+      }
+      ctx.antennalive.publishCatalog(parsed.data.tracks);
+      req.log.info({ tracks: parsed.data.tracks.length }, 'Catalogue AntennaLive remplacé.');
+      return reply.code(204).send();
+    },
+  );
+
+  /**
+   * Recherche d'un titre pour l'éditeur de conducteurs : réservée aux utilisateurs connectés
+   * (le jeton machine seul ne donne aucun droit), dans la copie SQLite locale.
+   */
+  app.get('/api/antennalive/songs', async (req): Promise<AntennaliveCatalogSearch> => {
+    requireUser(req);
+    const { q } = parse(antennaliveCatalogQuerySchema, req.query);
+    if (!sourcesInUse(ctx.repos.settings.get()).includes('antennalive')) {
+      throw badRequest('antennalive_not_source');
+    }
+    return ctx.antennalive.searchCatalog(q);
   });
 }

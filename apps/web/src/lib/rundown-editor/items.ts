@@ -51,3 +51,6 @@ export const hasDetails = (i: RundownItem): boolean =>
   i.introSeconds !== null ||
   i.tags.length > 0 ||
   i.cuttable;
+
+/** Source des titres de l'éditeur : bibliothèque RadioDJ (interrogée à la demande) ou copie SQLite du catalogue AntennaLive. */
+export type SongSource = 'radiodj' | 'antennalive';

@@ -464,6 +464,12 @@ export const en: Record<MessageKey, string> = {
   'rundowns.item.pickSong': 'Pick from RadioDJ',
   'rundowns.item.songSearch': 'Artist or title (2 letters minimum)',
   'rundowns.item.songNone': 'No track found.',
+  'rundowns.item.pickSongCatalog': 'Pick from AntennaLive',
+  'rundowns.item.songSearchCatalog': 'Title, artist, year or tag (2 characters minimum)',
+  'rundowns.item.songCopyDate': 'AntennaLive catalogue copy from {date}',
+  'rundowns.item.songCopyNone': 'No AntennaLive catalogue copy has been published yet.',
+  'rundowns.item.songCopyStale':
+    'Warning: the copy is more than 15 minutes old, tracks may have changed in AntennaLive.',
   'rundowns.item.songClose': 'Close',
   'nav.audit': 'Log',
   'audit.title': 'Log',

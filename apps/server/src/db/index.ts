@@ -1,4 +1,5 @@
 import type { Db } from './database.js';
+import { AntennaliveCatalogRepo } from './antennalive-catalog.js';
 import { AntennalivePlayRepo } from './antennalive-plays.js';
 import { AuditRepo } from './audit.js';
 import { ConnectorTokenRepo } from './connector-tokens.js';
@@ -38,6 +39,7 @@ export interface Repos {
   regie: RegieRepo;
   runs: RunRepo;
   plays: AntennalivePlayRepo;
+  catalog: AntennaliveCatalogRepo;
 }
 
 export function createRepos(db: Db): Repos {
@@ -61,6 +63,7 @@ export function createRepos(db: Db): Repos {
     regie: new RegieRepo(db),
     runs: new RunRepo(db),
     plays: new AntennalivePlayRepo(db),
+    catalog: new AntennaliveCatalogRepo(db),
   };
 }
 

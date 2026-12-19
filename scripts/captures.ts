@@ -371,6 +371,43 @@ async function main(): Promise<void> {
   await ui.getByTestId('report').waitFor();
   await shot(ui, 'bilan', true);
 
+  // Catalogue AntennaLive (OAD-09) : en dernier, le changement de source ne touche aucun autre écran.
+  await ok(await api.put('/api/settings', { data: { automationSource: 'antennalive' } }));
+  const al = await ok(await api.post('/api/settings/antennalive/token'));
+  const published = await fetch(`${server.url}/api/connectors/antennalive/catalog`, {
+    method: 'PUT',
+    headers: { authorization: `Bearer ${al.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      version: 1,
+      tracks: [
+        {
+          mediaId: 'demo-1',
+          title: 'Été indien',
+          artist: 'Joe Dassin',
+          year: 1975,
+          durationMs: 180_000,
+          introMs: 12_000,
+          tags: ['FR', 'Chanson'],
+        },
+        {
+          mediaId: 'demo-2',
+          title: 'Été 80',
+          artist: 'Artiste démo',
+          year: null,
+          durationMs: 201_000,
+          introMs: null,
+          tags: [],
+        },
+      ],
+    }),
+  });
+  if (published.status !== 204) throw new Error(`Catalogue : ${published.status}`);
+  await ui.goto(`/rundowns/${rundown.id}`);
+  await ui.getByTestId('pick-song-antennalive').first().click();
+  await ui.getByRole('searchbox').fill('ete');
+  await ui.getByTestId('song-copy-date').waitFor();
+  await shot(ui, 'conducteur-catalogue');
+
   await browser.close();
   await api.dispose();
   await server.dispose();

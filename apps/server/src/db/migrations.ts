@@ -420,4 +420,29 @@ export const migrations: string[] = [
   );
   CREATE INDEX antennalive_plays_item ON antennalive_plays (rundown_id, item_uid, generation);
   `,
+  /* 15 — OAD-09 : copie locale du catalogue de titres publié par AntennaLive */ `
+  -- Métadonnées seulement (aucun chemin, fichier audio ni note). Une publication remplace tout le
+  -- contenu dans une transaction. Les colonnes *_norm sont sans casse ni accents (recherche
+  -- littérale par instr, sans LIKE) ; year_text sert à la recherche d'année par préfixe.
+  CREATE TABLE antennalive_catalog (
+    media_id    TEXT    PRIMARY KEY,
+    title       TEXT    NOT NULL,
+    artist      TEXT    NOT NULL,
+    year        INTEGER,
+    duration_ms INTEGER NOT NULL,
+    intro_ms    INTEGER,
+    tags        TEXT    NOT NULL,
+    title_norm  TEXT    NOT NULL,
+    artist_norm TEXT    NOT NULL,
+    tags_norm   TEXT    NOT NULL,
+    year_text   TEXT
+  );
+  CREATE INDEX antennalive_catalog_order ON antennalive_catalog (title_norm, artist_norm, media_id);
+
+  -- Une seule ligne, absente tant que rien n'a été publié.
+  CREATE TABLE antennalive_catalog_meta (
+    id           INTEGER PRIMARY KEY CHECK (id = 1),
+    published_at TEXT    NOT NULL
+  );
+  `,
 ];

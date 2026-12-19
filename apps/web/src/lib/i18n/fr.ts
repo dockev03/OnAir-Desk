@@ -464,6 +464,12 @@ export const fr = {
   'rundowns.item.pickSong': 'Choisir dans RadioDJ',
   'rundowns.item.songSearch': 'Artiste ou titre (2 lettres minimum)',
   'rundowns.item.songNone': 'Aucun titre trouvé.',
+  'rundowns.item.pickSongCatalog': 'Choisir dans AntennaLive',
+  'rundowns.item.songSearchCatalog': 'Titre, artiste, année ou étiquette (2 caractères minimum)',
+  'rundowns.item.songCopyDate': 'Copie du catalogue AntennaLive du {date}',
+  'rundowns.item.songCopyNone': 'Aucune copie du catalogue AntennaLive n’a encore été publiée.',
+  'rundowns.item.songCopyStale':
+    'Attention : la copie date de plus de 15 minutes, les titres ont pu changer dans AntennaLive.',
   'rundowns.item.songClose': 'Fermer',
   'nav.audit': 'Journal',
   'audit.title': 'Journal',
