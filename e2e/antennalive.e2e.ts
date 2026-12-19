@@ -37,6 +37,14 @@ const pushState = (token: string, body: unknown) =>
     body: JSON.stringify(body),
   });
 
+/** Version 2 : `live` et `paused` obligatoires ; même titre que la version 1. */
+const stateV2 = (elapsedMs: number, paused: boolean) => ({
+  version: 2,
+  live: true,
+  nowPlaying: { ...state(0).nowPlaying, elapsedMs, paused },
+  next: state(0).next,
+});
+
 const state = (elapsedMs: number) => ({
   version: 1,
   nowPlaying: {
@@ -88,9 +96,18 @@ test('état poussé : titre en cours, temps restant et titre à venir sur l’é
   const hello = await fetch(`${server.url}/api/connectors/antennalive`, {
     headers: { authorization: `Bearer ${alToken}` },
   });
-  expect(await hello.json()).toEqual({ ok: true, version: 1 });
+  expect(await hello.json()).toEqual({ ok: true, version: 2 });
   expect((await pushState('faux', state(0))).status).toBe(401);
-  expect((await pushState(alToken, { ...state(0), version: 2 })).status).toBe(400);
+  expect((await pushState(alToken, { ...state(0), version: 3 })).status).toBe(400);
+  const withoutPaused = stateV2(0, false);
+  expect(
+    (
+      await pushState(alToken, {
+        ...withoutPaused,
+        nowPlaying: { ...withoutPaused.nowPlaying, paused: undefined },
+      })
+    ).status,
+  ).toBe(400);
   expect((await pushState(alToken, state(60_000))).status).toBe(204);
 
   const page: Page = await browser.newPage({ baseURL: server.url });
@@ -103,6 +120,16 @@ test('état poussé : titre en cours, temps restant et titre à venir sur l’é
   // Renvoi du même titre plus avancé : le temps restant suit.
   expect((await pushState(alToken, state(200_000))).status).toBe(204);
   await expect(page.locator('section.now .remaining')).toHaveText(/^0:1[0-4]$/);
+
+  // Version 2 en pause à 100 s : la position est figée à l'écran, même quelques secondes après.
+  expect((await pushState(alToken, stateV2(100_000, true))).status).toBe(204);
+  await expect(page.locator('section.now .remaining')).toHaveText(/^1:5[34]$/);
+  await page.waitForTimeout(3_000);
+  await expect(page.locator('section.now .remaining')).toHaveText(/^1:5[34]$/);
+
+  // Reprise à 100 s : le temps restant repart et recule à l'écran.
+  expect((await pushState(alToken, stateV2(100_000, false))).status).toBe(204);
+  await expect(page.locator('section.now .remaining')).toHaveText(/^1:5[0-4]$/);
   await page.close();
 });
 

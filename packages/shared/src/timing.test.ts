@@ -87,3 +87,33 @@ describe('alerte de fin du titre en cours', () => {
     expect(nextStartAt({ durationMs: 0, startedAt: START }, START)).toBeNull();
   });
 });
+
+describe('titre en pause (AntennaLive, version 2)', () => {
+  // Position figée à 40 s : l'horloge avance, les compteurs restent fixes.
+  const paused = {
+    durationMs: 200_000,
+    startedAt: START - 40_000,
+    pausedElapsedMs: 40_000,
+    introMs: 15_000,
+  };
+
+  it('temps écoulé, restant et progression figés, quelle que soit l’heure', () => {
+    for (const later of [START, START + 30_000, START + 3_600_000]) {
+      expect(trackRemaining(paused, later)).toBe(160_000);
+      expect(trackProgress(paused, later)).toBe(0.2);
+      expect(introRemaining(paused, later)).toBe(0);
+    }
+  });
+
+  it('position figée bornée à la durée ; reprise = titre minuté à nouveau', () => {
+    expect(trackRemaining({ ...paused, pausedElapsedMs: 999_999 }, START)).toBe(0);
+    expect(trackRemaining({ ...paused, pausedElapsedMs: -5 }, START)).toBe(200_000);
+    const resumed = { durationMs: 200_000, startedAt: START - 40_000 };
+    expect(trackRemaining(resumed, START + 10_000)).toBe(150_000);
+  });
+
+  it('pas d’heure de démarrage du suivant pendant une pause', () => {
+    expect(nextStartAt(paused, START)).toBeNull();
+    expect(isTimed(paused)).toBe(true);
+  });
+});

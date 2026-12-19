@@ -36,6 +36,11 @@ export interface Track {
   /** Intro instrumentale et outro (durées depuis le début / avant la fin), si connues. */
   introMs: number | null;
   outroMs: number | null;
+  /**
+   * Pause (AntennaLive, version 2) : position figée, en ms depuis le début du titre. Absent hors
+   * pause. Les calculs de temps (timing.ts) s'en servent à la place de l'heure de début.
+   */
+  pausedElapsedMs?: number;
 }
 
 export type SourceState = 'stopped' | 'ok' | 'error';

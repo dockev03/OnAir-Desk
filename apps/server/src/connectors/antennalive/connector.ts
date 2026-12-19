@@ -1,7 +1,16 @@
-import type { AntennaliveState, Track } from '@onair-desk/shared';
+import { ANTENNALIVE_LIVE_TTL_MS, type AntennaliveState, type Track } from '@onair-desk/shared';
 import type { AutomationConnector, ConnectorContext } from '../types.js';
 
-type PushedTrack = NonNullable<AntennaliveState['next']> & { elapsedMs?: number };
+/** Champs d'un titre reçu : `elapsedMs` et `paused` existent en version 2 (titre à l'antenne). */
+type PushedTrack = {
+  title: string;
+  artist: string;
+  durationMs: number;
+  introMs?: number | null;
+  outroMs?: number | null;
+  elapsedMs?: number;
+  paused?: boolean;
+};
 
 /**
  * AntennaLive pousse son état (PUT /api/connectors/antennalive/state) : le connecteur ne
@@ -12,6 +21,8 @@ export class AntennaliveConnector implements AutomationConnector {
   private ctx: ConnectorContext | null = null;
   /** Dernier état reçu, tel quel. */
   private last: AntennaliveState | null = null;
+  /** `live` d'une version 2 reçue : valeur et échéance (heure serveur, ms). Null : aucun. */
+  private live: { on: boolean; expiresAt: number } | null = null;
 
   start(ctx: ConnectorContext): void {
     this.ctx = ctx;
@@ -23,19 +34,35 @@ export class AntennaliveConnector implements AutomationConnector {
 
   /**
    * Nouvel état reçu (déjà validé). Chaque envoi recalcule l'heure de début à partir du temps
-   * écoulé annoncé : un envoi identique, ou répété après une coupure, rafraîchit l'affichage.
+   * écoulé annoncé, même si la position recule. Un envoi en version 1 retire le `live` précédent.
    */
   push(state: AntennaliveState): void {
     this.last = state;
     const ctx = this.ctx;
     if (!ctx) return;
     const now = ctx.now();
+    this.live =
+      state.version === 2 ? { on: state.live, expiresAt: now + ANTENNALIVE_LIVE_TTL_MS } : null;
     ctx.update({
       nowPlaying: state.nowPlaying
-        ? toTrack(state.nowPlaying, now - state.nowPlaying.elapsedMs)
+        ? toTrack(state.nowPlaying, now - (state.nowPlaying.elapsedMs ?? 0))
         : null,
       next: state.next ? toTrack(state.next, null) : null,
     });
+  }
+
+  /**
+   * `live` annoncé par une version 2 encore fraîche (vrai ou faux). Undefined : pas de live frais
+   * (version 1, expiration, aucun envoi) : la règle hors direct existante s'applique.
+   */
+  liveIndicator(now: number): boolean | undefined {
+    if (!this.live || now >= this.live.expiresAt) return undefined;
+    return this.live.on;
+  }
+
+  /** Échéance du `live` en cours (heure serveur, ms) ; null : aucun. */
+  get liveExpiresAt(): number | null {
+    return this.live?.expiresAt ?? null;
   }
 
   /** Dernier état reçu (diagnostic, tests). */
@@ -44,8 +71,13 @@ export class AntennaliveConnector implements AutomationConnector {
   }
 }
 
+/**
+ * Titre transmis au cœur. En pause (version 2), la position reçue est figée dans
+ * `pausedElapsedMs` : les compteurs l'utilisent à la place de l'heure de début, qui reste
+ * renseignée (recalée à chaque envoi, comme en lecture).
+ */
 function toTrack(t: PushedTrack, startedAt: number | null): Track {
-  return {
+  const track: Track = {
     title: t.title,
     artist: t.artist,
     durationMs: t.durationMs,
@@ -53,4 +85,6 @@ function toTrack(t: PushedTrack, startedAt: number | null): Track {
     introMs: t.introMs ?? null,
     outroMs: t.outroMs ?? null,
   };
+  if (t.paused === true) track.pausedElapsedMs = t.elapsedMs ?? 0;
+  return track;
 }
