@@ -242,6 +242,8 @@ export class RunService {
   private onTrack(studioId: number, track: Track, state: AirState): void {
     const run = this.repos.runs.findActive(studioId);
     if (!run || run.rehearsal) return;
+    // AntennaLive version 3 : les heures réelles viennent des passages (par identifiant de ligne).
+    if (track.rundownItem !== undefined) return;
     const settings = this.repos.settings.get();
     if (settings.airSwitch.enabled && !state.live?.active) return;
     const artist = normalizeTitle(track.artist);
@@ -258,6 +260,27 @@ export class RunService {
     if (!item) return;
     const at = Math.max(track.startedAt ?? this.now(), run.baseAt);
     this.repos.runs.addPassage(run.id, item.uid, at, 'automation');
+    this.publish(studioId);
+  }
+
+  // ---- Pointage par les passages AntennaLive (version 3) -----------------------------------
+
+  /**
+   * Heure réelle d'une ligne d'après les passages reçus (le plus ancien) : dans le déroulé
+   * d'antenne le plus récent du conducteur, clos ou non, même si l'écran suit un autre
+   * conducteur depuis (arrivée tardive). À appeler dans la transaction de l'enregistrement du
+   * passage ; renvoie le studio dont l'état antenne est à republier (`refresh`), ou null si
+   * le conducteur n'a pas (ou plus cette ligne dans) de déroulé d'antenne.
+   */
+  applyPlay(rundownId: number, uid: string, earliestAt: number): number | null {
+    const run = this.repos.runs.findAntenna(rundownId);
+    if (!run || !run.snapshot.items.some((i) => i.uid === uid)) return null;
+    this.repos.runs.setPassage(run.id, uid, Math.max(earliestAt, run.baseAt));
+    return run.studioId;
+  }
+
+  /** Republie le déroulé en cours dans l'état antenne (après `applyPlay`). */
+  refresh(studioId: number): void {
     this.publish(studioId);
   }
 

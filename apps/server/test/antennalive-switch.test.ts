@@ -167,6 +167,39 @@ describe('AntennaLive prime sur AzuraCast (bascule)', () => {
     manager.stop();
   });
 
+  const v3 = (liveOn: boolean, withRef = true): AntennaliveState => ({
+    version: 3,
+    live: liveOn,
+    nowPlaying: {
+      title: 'Matin clair',
+      artist: 'Les Ondes Courtes',
+      durationMs: 214_000,
+      elapsedMs: 10_000,
+      paused: false,
+      ...(withRef ? { rundownItem: { rundownId: '1', itemId: 'a' } } : {}),
+    },
+    next: null,
+  });
+
+  it('v3 : même priorité de 45 s que la v2, prolongée par chaque envoi, retirée par un client v1', async () => {
+    const { manager, state } = await live();
+    manager.push('antennalive', v3(true));
+    expect(state().live?.active).toBe(true);
+    expect(state().nowPlaying?.rundownItem).toEqual({ rundownId: '1', itemId: 'a' });
+    await vi.advanceTimersByTimeAsync(30_000);
+    manager.push('antennalive', v3(true, false));
+    expect(state().nowPlaying?.rundownItem).toBeNull();
+    await vi.advanceTimersByTimeAsync(TTL - 1);
+    expect(state().live?.active).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(state().live?.active).toBe(false);
+    manager.push('antennalive', v3(true));
+    manager.push('antennalive', v1);
+    expect(state().live?.active).toBe(false);
+    expect(state().nowPlaying).toBeNull();
+    manager.stop();
+  });
+
   it('le live AntennaLive est sans effet hors bascule (source unique)', async () => {
     const ctx = setup();
     ctx.manager.apply({ ...settings({ enabled: false }), automationSource: 'antennalive' });

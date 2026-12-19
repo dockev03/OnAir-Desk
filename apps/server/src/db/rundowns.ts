@@ -12,6 +12,19 @@ import { nowIso } from '../lib/time.js';
 
 const DAY_MS = 24 * 60 * 60_000;
 
+/**
+ * Identifiant de ligne exposé à AntennaLive : l'uid de la première vie de la ligne, puis
+ * `uid.N` si l'uid a été retiré puis réintroduit (l'uid n'a jamais de point).
+ */
+export const itemPublicId = (uid: string, generation: number): string =>
+  generation === 0 ? uid : `${uid}.${generation}`;
+
+/** Inverse d'itemPublicId ; undefined si la forme n'est pas canonique. */
+export function parseItemPublicId(id: string): { uid: string; generation: number } | undefined {
+  const m = /^([a-z0-9-]{1,36})(?:\.([1-9]\d{0,8}))?$/.exec(id);
+  return m ? { uid: m[1]!, generation: m[2] === undefined ? 0 : Number(m[2]) } : undefined;
+}
+
 interface RundownRow {
   id: number;
   owner_id: number | null;
@@ -305,6 +318,53 @@ export class RundownRepo {
 
   private writeItems(rundownId: number, items: RundownItemInput[]): void {
     writeItems(this.db, 'rundown_items', 'rundown_id', rundownId, items);
+    this.syncItemIds(rundownId, items);
+  }
+
+  /**
+   * Journal des uid (AntennaLive) : un uid absent de la nouvelle liste devient inactif ; un uid
+   * inactif qui revient prend la génération suivante (identifiant exposé neuf, jamais réattribué).
+   * Dans la transaction de l'écriture des éléments.
+   */
+  private syncItemIds(rundownId: number, items: RundownItemInput[]): void {
+    const known = new Map(
+      (
+        this.db
+          .prepare('SELECT uid, generation, active FROM rundown_item_ids WHERE rundown_id = ?')
+          .all(rundownId) as { uid: string; generation: number; active: number }[]
+      ).map((r) => [r.uid, r]),
+    );
+    const present = new Set(items.map((i) => i.uid));
+    const retire = this.db.prepare(
+      'UPDATE rundown_item_ids SET active = 0 WHERE rundown_id = ? AND uid = ?',
+    );
+    for (const row of known.values()) {
+      if (row.active === 1 && !present.has(row.uid)) retire.run(rundownId, row.uid);
+    }
+    const insert = this.db.prepare(
+      'INSERT INTO rundown_item_ids (rundown_id, uid, generation, active) VALUES (?, ?, 0, 1)',
+    );
+    const revive = this.db.prepare(
+      'UPDATE rundown_item_ids SET generation = generation + 1, active = 1 WHERE rundown_id = ? AND uid = ?',
+    );
+    for (const uid of present) {
+      const row = known.get(uid);
+      if (!row) insert.run(rundownId, uid);
+      else if (row.active === 0) revive.run(rundownId, uid);
+    }
+  }
+
+  /** Génération courante de chaque uid actif du conducteur (identifiant exposé : voir itemPublicId). */
+  itemGenerations(rundownId: number): Map<string, number> {
+    return new Map(
+      (
+        this.db
+          .prepare(
+            'SELECT uid, generation FROM rundown_item_ids WHERE rundown_id = ? AND active = 1',
+          )
+          .all(rundownId) as { uid: string; generation: number }[]
+      ).map((r) => [r.uid, r.generation]),
+    );
   }
 
   // ---- Corbeille ----------------------------------------------------------------

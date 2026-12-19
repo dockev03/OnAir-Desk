@@ -2,9 +2,12 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   ANTENNALIVE_API_VERSION,
   ANTENNALIVE_BODY_LIMIT,
+  antennaliveEventIdSchema,
   antennaliveOnAirSchema,
+  antennalivePlaySchema,
   antennaliveStateSchema,
   type AntennaliveHello,
+  type AntennaliveRundown,
   type ConnectorTokenCreated,
   type ConnectorTokenStatus,
   type OnAirResponse,
@@ -21,8 +24,9 @@ export const ANTENNALIVE_RATE_PER_MINUTE = 120;
 
 /**
  * AntennaLive (voir docs/api/onair-desk.openapi.yaml) : il pousse son état au serveur HTTPS
- * principal, authentifié par son jeton (`Authorization: Bearer`). PUT accepte les versions 1
- * et 2 de l'état (discriminées par `version`, validées par `antennaliveStateSchema`). Ni cookie ni session : ces
+ * principal, authentifié par son jeton (`Authorization: Bearer`). PUT accepte les versions 1,
+ * 2 et 3 de l'état (discriminées par `version`, validées par `antennaliveStateSchema`) ; il lit
+ * le conducteur de l'écran studio et remonte les passages réels par ligne. Ni cookie ni session : ces
  * routes ignorent l'identité de navigateur (`bearerOnly`). Le voyant On Air (POST /api/onair)
  * est servi ici aussi, pour le seul jeton AntennaLive : AntennaLive n'a qu'une adresse HTTPS et
  * son jeton ne circule jamais en clair. L'écoute des connecteurs l'accepte toujours (ingest.ts).
@@ -82,6 +86,22 @@ export function registerAntennaliveRoutes(app: FastifyInstance, ctx: RouteContex
 
   app.get('/api/connectors/antennalive', machine, async (): Promise<AntennaliveHello> => {
     return { ok: true, version: ANTENNALIVE_API_VERSION };
+  });
+
+  /**
+   * Conducteur suivi sur l'écran du studio, tel qu'AntennaLive l'importe (404 `rundown_not_found`
+   * si aucun). Lecture seule : aucun droit studio ni d'administration n'est touché.
+   */
+  app.get('/api/connectors/antennalive/rundown', machine, async (): Promise<AntennaliveRundown> =>
+    ctx.antennalive.rundown(DEFAULT_STUDIO_ID),
+  );
+
+  /** Passage réel d'une ligne (heure UTC de la première trame audio), idempotent par UUID. */
+  app.put('/api/connectors/antennalive/plays/:eventId', machine, async (req, reply) => {
+    const eventId = parse(antennaliveEventIdSchema, (req.params as { eventId: string }).eventId);
+    const play = parse(antennalivePlaySchema, req.body);
+    ctx.antennalive.recordPlay(eventId, play);
+    return reply.code(204).send();
   });
 
   app.put('/api/connectors/antennalive/state', machine, async (req, reply) => {

@@ -2,11 +2,11 @@ import { z } from 'zod';
 
 /**
  * AntennaLive pousse son état (titre en cours, titre à venir) au serveur : contrat décrit dans
- * docs/api/onair-desk.openapi.yaml (schémas `State`, `StateV1`, `StateV2`). Hello annonce la
+ * docs/api/onair-desk.openapi.yaml (schémas `State`, `StateV1`, `StateV2`, `StateV3`). Hello annonce la
  * version maximale acceptée ; PUT accepte chaque version jusqu'à celle-ci, discriminée par
  * `version`. Champs inconnus refusés dans chaque version.
  */
-export const ANTENNALIVE_API_VERSION = 2;
+export const ANTENNALIVE_API_VERSION = 3;
 
 /** Taille maximale d'une requête AntennaLive (octets). */
 export const ANTENNALIVE_BODY_LIMIT = 4 * 1024;
@@ -71,14 +71,120 @@ export const antennaliveStateV2Schema = z
   })
   .strict();
 
-/** État reçu par PUT : version 1 ou 2, discriminée par `version`. */
+// ---- Version 3 : référence de la ligne du conducteur --------------------------------------
+
+/** Identifiant opaque (conducteur ou ligne) : chaîne non vide, jamais interprétée par le client. */
+const opaqueId = z.string().min(1).max(100);
+
+/** Ligne du conducteur de l'écran studio à laquelle correspond le titre à l'antenne. */
+export const antennaliveRundownItemRefSchema = z
+  .object({ rundownId: opaqueId, itemId: opaqueId })
+  .strict();
+export type AntennaliveRundownItemRef = z.infer<typeof antennaliveRundownItemRefSchema>;
+
+/**
+ * Titre à l'antenne en version 3 : comme la version 2, plus `rundownItem` (facultatif) qui
+ * identifie la ligne en cours. Les heures réelles passent par PUT .../plays/{eventId}.
+ */
+export const antennaliveNowPlayingV3Schema = z
+  .object({
+    ...antennaliveTrackBase,
+    elapsedMs: ms,
+    paused: z.boolean(),
+    rundownItem: antennaliveRundownItemRefSchema.optional(),
+  })
+  .strict();
+
+export const antennaliveStateV3Schema = z
+  .object({
+    version: z.literal(3),
+    live: z.boolean(),
+    nowPlaying: antennaliveNowPlayingV3Schema.nullable(),
+    /** Titre à venir : schéma de la version 2 (aucune référence). */
+    next: antennaliveNextSchema.nullable(),
+  })
+  .strict();
+
+/** État reçu par PUT : version 1, 2 ou 3, discriminée par `version`. */
 export const antennaliveStateSchema = z.discriminatedUnion('version', [
   antennaliveStateV1Schema,
   antennaliveStateV2Schema,
+  antennaliveStateV3Schema,
 ]);
 export type AntennaliveStateV1 = z.infer<typeof antennaliveStateV1Schema>;
 export type AntennaliveStateV2 = z.infer<typeof antennaliveStateV2Schema>;
+export type AntennaliveStateV3 = z.infer<typeof antennaliveStateV3Schema>;
 export type AntennaliveState = z.infer<typeof antennaliveStateSchema>;
+
+// ---- Conducteur de l'écran studio (lecture) ------------------------------------------------
+
+export const ANTENNALIVE_ITEM_KINDS = ['audio', 'stop', 'microphone', 'note', 'comment'] as const;
+export type AntennaliveItemKind = (typeof ANTENNALIVE_ITEM_KINDS)[number];
+
+/** Ligne exportée : exactement ces champs, aucun chemin machine ni URL de média. */
+export interface AntennaliveRundownItem {
+  /** Opaque, stable (renommage, déplacement), unique dans le conducteur, jamais réattribué. */
+  id: string;
+  kind: AntennaliveItemKind;
+  /** Titre ; pour un type autre que `audio`, le texte de la ligne. */
+  title: string;
+  artist: string | null;
+  durationMs: number;
+  cut: boolean;
+}
+
+export interface AntennaliveRundown {
+  id: string;
+  name: string;
+  /** AAAA-MM-JJ ou null. */
+  airDate: string | null;
+  /** Instant RFC 3339 avec décalage explicite, ou null. */
+  targetEndAt: string | null;
+  items: AntennaliveRundownItem[];
+}
+
+/**
+ * Types natifs dont la ligne est un son préenregistré (identifiants des types par défaut ;
+ * un type personnalisé suit les règles générales de `antennaliveItemKind`).
+ */
+export const ANTENNALIVE_AUDIO_TYPE_IDS: readonly string[] = ['jingle', 'pub', 'titre'];
+
+/**
+ * Correspondance des lignes natives (type paramétrable) avec les `kind` du contrat :
+ * - un artiste renseigné, ou un type `jingle` / `pub` / `titre` → `audio` ;
+ * - `chronique` → `audio` (enregistrée) sans script attaché, `microphone` avec un script ;
+ * - tout autre type avec un script attaché → `microphone` ;
+ * - tout autre type sans script → `note`.
+ * `stop` et `comment` n'existent pas dans les types natifs : jamais émis pour l'instant.
+ */
+export function antennaliveItemKind(item: {
+  typeId: string;
+  artist: string;
+  scriptId: number | null;
+}): AntennaliveItemKind {
+  if (item.artist.trim() !== '' || ANTENNALIVE_AUDIO_TYPE_IDS.includes(item.typeId)) return 'audio';
+  if (item.typeId === 'chronique') return item.scriptId === null ? 'audio' : 'microphone';
+  return item.scriptId !== null ? 'microphone' : 'note';
+}
+
+// ---- Passage réel (heure de la première trame audio) ---------------------------------------
+
+/** UUID du passage, généré par AntennaLive (casse indifférente). */
+export const antennaliveEventIdSchema = z.string().uuid();
+
+const utcMillis = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+  .refine((s) => {
+    const t = Date.parse(s);
+    return !Number.isNaN(t) && new Date(t).toISOString() === s;
+  }, 'date');
+
+/** Corps de PUT /api/connectors/antennalive/plays/{eventId}. */
+export const antennalivePlaySchema = z
+  .object({ rundownId: opaqueId, itemId: opaqueId, startedAt: utcMillis })
+  .strict();
+export type AntennalivePlay = z.infer<typeof antennalivePlaySchema>;
 
 /** Corps du voyant On Air envoyé par AntennaLive : allumer ou éteindre (idempotent). */
 export const antennaliveOnAirSchema = z.object({ state: z.enum(['on', 'off']) }).strict();

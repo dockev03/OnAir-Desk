@@ -10,6 +10,8 @@ type PushedTrack = {
   outroMs?: number | null;
   elapsedMs?: number;
   paused?: boolean;
+  /** Version 3 : ligne du conducteur en cours. */
+  rundownItem?: { rundownId: string; itemId: string };
 };
 
 /**
@@ -41,13 +43,14 @@ export class AntennaliveConnector implements AutomationConnector {
     const ctx = this.ctx;
     if (!ctx) return;
     const now = ctx.now();
+    // `live` (versions 2 et 3) : même priorité de 45 s ; un client version 1 le retire.
     this.live =
-      state.version === 2 ? { on: state.live, expiresAt: now + ANTENNALIVE_LIVE_TTL_MS } : null;
+      state.version !== 1 ? { on: state.live, expiresAt: now + ANTENNALIVE_LIVE_TTL_MS } : null;
     ctx.update({
       nowPlaying: state.nowPlaying
-        ? toTrack(state.nowPlaying, now - (state.nowPlaying.elapsedMs ?? 0))
+        ? toTrack(state.nowPlaying, now - (state.nowPlaying.elapsedMs ?? 0), state.version === 3)
         : null,
-      next: state.next ? toTrack(state.next, null) : null,
+      next: state.next ? toTrack(state.next, null, false) : null,
     });
   }
 
@@ -74,9 +77,11 @@ export class AntennaliveConnector implements AutomationConnector {
 /**
  * Titre transmis au cœur. En pause (version 2), la position reçue est figée dans
  * `pausedElapsedMs` : les compteurs l'utilisent à la place de l'heure de début, qui reste
- * renseignée (recalée à chaque envoi, comme en lecture).
+ * renseignée (recalée à chaque envoi, comme en lecture). Version 3 : la référence de ligne
+ * (ou null si absente) est reportée ; elle désactive le pointage par artiste / titre, les heures
+ * réelles venant alors des passages.
  */
-function toTrack(t: PushedTrack, startedAt: number | null): Track {
+function toTrack(t: PushedTrack, startedAt: number | null, v3: boolean): Track {
   const track: Track = {
     title: t.title,
     artist: t.artist,
@@ -86,5 +91,6 @@ function toTrack(t: PushedTrack, startedAt: number | null): Track {
     outroMs: t.outroMs ?? null,
   };
   if (t.paused === true) track.pausedElapsedMs = t.elapsedMs ?? 0;
+  if (v3) track.rundownItem = t.rundownItem ?? null;
   return track;
 }

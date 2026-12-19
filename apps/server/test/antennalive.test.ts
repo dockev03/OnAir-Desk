@@ -136,7 +136,7 @@ describe('GET /api/connectors/antennalive', () => {
     const { tokens } = await start();
     const res = await call('GET', '/api/connectors/antennalive', tokens.antennalive);
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ ok: true, version: 2 });
+    expect(res.json()).toEqual({ ok: true, version: 3 });
     for (const t of [null, 'faux', tokens.radiodj, tokens.onair]) {
       expect((await call('GET', '/api/connectors/antennalive', t)).statusCode).toBe(401);
     }
@@ -189,6 +189,7 @@ describe('PUT /api/connectors/antennalive/state', () => {
   it('400 pour un corps invalide, une version 2 ou un champ inconnu', async () => {
     const { tokens } = await start();
     const bodies = [
+      { ...STATE, version: 4 },
       { ...STATE, version: 3 },
       { ...STATE, version: 2 },
       { ...STATE, extra: 1 },
@@ -406,7 +407,7 @@ describe('PUT /api/connectors/antennalive/state, version 2', () => {
       { ...V2(), nowPlaying: { ...(V2().nowPlaying as object), paused: 'non' } },
       { ...V2(), next: { ...STATE.next, paused: false } },
       { ...V2(), extra: 1 },
-      { ...V2(), version: 3 },
+      { ...V2(), version: 4 },
       { version: 2, live: true, next: null },
     ];
     for (const b of bad) {
