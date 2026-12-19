@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import type { OnAirResponse } from '@onair-desk/shared';
+import type { AntennaliveRundown, OnAirResponse } from '@onair-desk/shared';
 import { ADMIN, TestServer, createShowNow } from './server.js';
 
 /**
@@ -189,7 +189,7 @@ test('conducteur de l’écran studio et passage réel par identifiant de ligne 
   );
   const res = await call('GET', '/rundown', alToken);
   expect(res.status).toBe(200);
-  const rundown = await res.json();
+  const rundown = (await res.json()) as AntennaliveRundown;
   expect(rundown).toMatchObject({ id: String(rundownId), name: 'Émission en cours' });
   expect(rundown.items).toEqual([
     {
