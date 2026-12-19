@@ -21,7 +21,8 @@ export const ANTENNALIVE_RATE_PER_MINUTE = 120;
 
 /**
  * AntennaLive (voir docs/api/onair-desk.openapi.yaml) : il pousse son état au serveur HTTPS
- * principal, authentifié par son jeton (`Authorization: Bearer`). Ni cookie ni session : ces
+ * principal, authentifié par son jeton (`Authorization: Bearer`). PUT accepte les versions 1
+ * et 2 de l'état (discriminées par `version`, validées par `antennaliveStateSchema`). Ni cookie ni session : ces
  * routes ignorent l'identité de navigateur (`bearerOnly`). Le voyant On Air (POST /api/onair)
  * est servi ici aussi, pour le seul jeton AntennaLive : AntennaLive n'a qu'une adresse HTTPS et
  * son jeton ne circule jamais en clair. L'écoute des connecteurs l'accepte toujours (ingest.ts).

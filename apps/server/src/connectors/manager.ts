@@ -136,6 +136,8 @@ class SourceSlot {
   /** Incrémenté à chaque (re)démarrage : les appels d'un ancien connecteur sont ignorés. */
   private generation = 0;
   private retry: ReturnType<typeof setTimeout> | undefined;
+  /** Recalcul de la bascule à l'expiration du `live` d'AntennaLive (version 2). */
+  private liveTimer: ReturnType<typeof setTimeout> | undefined;
   /** Dernier signal reçu de l'automation (titre brut), pour le mode dégradé. */
   private lastSignal: { title: string; at: number } | null = null;
 
@@ -188,6 +190,7 @@ class SourceSlot {
 
   stop(): void {
     clearTimeout(this.retry);
+    clearTimeout(this.liveTimer);
     this.generation++;
     try {
       this.connector?.stop();
@@ -210,7 +213,30 @@ class SourceSlot {
 
   /** État poussé (AntennaLive) : transmis au connecteur en marche. */
   push(state: AntennaliveState): void {
-    if (this.connector && !this.failing) this.connector.push?.(state);
+    if (!this.connector || this.failing) return;
+    this.connector.push?.(state);
+    this.scheduleLiveExpiry();
+  }
+
+  /** `live` frais annoncé par la source (AntennaLive, version 2) ; undefined sinon. */
+  liveIndicator(now: number): boolean | undefined {
+    if (!this.connector || this.failing) return undefined;
+    return this.connector.liveIndicator?.(now);
+  }
+
+  /**
+   * Un `live` v2 expire sans nouvel envoi : la bascule doit alors être recalculée, sans attendre
+   * un autre événement. Le délai suit la durée de validité annoncée par le connecteur.
+   */
+  private scheduleLiveExpiry(): void {
+    clearTimeout(this.liveTimer);
+    const expiresAt = this.connector?.liveExpiresAt ?? null;
+    if (expiresAt === null) return;
+    this.liveTimer = setTimeout(
+      () => this.host.changed(),
+      Math.max(0, expiresAt - this.host.now()),
+    );
+    this.liveTimer.unref?.();
   }
 
   /** Mode dégradé : seul le nom du titre est connu (ni durée, ni heure de début). */
@@ -383,6 +409,17 @@ export class AutomationManager {
     this.activeLive = null;
   }
 
+  /** `live` frais d'une source AntennaLive (version 2) ; undefined si aucun. */
+  private antennaliveLive(): boolean | undefined {
+    const now = this.now();
+    for (const slot of this.slots.values()) {
+      if (slot.source !== 'antennalive') continue;
+      const live = slot.liveIndicator(now);
+      if (live !== undefined) return live;
+    }
+    return undefined;
+  }
+
   private newSlot(source: AutomationSource, key: string, create: () => AutomationConnector) {
     return new SourceSlot(source, key, create, {
       studioId: this.studioId,
@@ -423,8 +460,11 @@ export class AutomationManager {
     const live = this.slots.get('live');
     const offAir = this.slots.get('offair');
     if (!live || !offAir) return;
-    // Indicateur de la source hors direct ; tant qu'elle ne répond pas, on reste où l'on est.
-    const reported = offAir.failing || !offAir.data ? undefined : offAir.data.live;
+    // Indicateur de direct : un live frais d'AntennaLive (version 2) prime, vrai ou faux, sur
+    // l'indicateur de la source hors direct (AzuraCast). Sinon, ce dernier ; tant qu'il ne
+    // répond pas, on reste où l'on est.
+    const reported =
+      this.antennaliveLive() ?? (offAir.failing || !offAir.data ? undefined : offAir.data.live);
     const auto = reported ?? this.activeLive ?? false;
     const active = this.force === 'live' ? true : this.force === 'offair' ? false : auto;
     const slot = active ? live : offAir;

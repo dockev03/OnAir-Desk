@@ -41,4 +41,11 @@ export interface AutomationConnector {
    * Facultatif : seuls les connecteurs alimentés par envoi d'état (AntennaLive) l'implémentent.
    */
   push?(state: AntennaliveState): void;
+  /**
+   * `live` annoncé par l'automation (version 2 fraîche), à l'heure serveur indiquée. Undefined :
+   * rien de frais. Facultatif : seul AntennaLive l'implémente.
+   */
+  liveIndicator?(now: number): boolean | undefined;
+  /** Échéance du `live` en cours (heure serveur, ms), pour recalculer la bascule à temps. */
+  readonly liveExpiresAt?: number | null;
 }

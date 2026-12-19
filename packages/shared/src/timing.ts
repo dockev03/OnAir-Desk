@@ -79,10 +79,15 @@ export interface TrackTiming {
   startedAt: number | null;
   /** Durée de l'intro instrumentale (talk-over), si elle est connue. */
   introMs?: number | null;
+  /** Titre en pause (AntennaLive) : position figée, qui remplace l'heure de début. */
+  pausedElapsedMs?: number;
 }
 
-/** Temps écoulé depuis le début du titre, borné à sa durée. */
+/** Temps écoulé depuis le début du titre, borné à sa durée (figé pendant une pause). */
 export function trackElapsed(track: TrackTiming, now: number): number {
+  if (track.pausedElapsedMs !== undefined) {
+    return Math.min(track.durationMs, Math.max(0, track.pausedElapsedMs));
+  }
   if (track.startedAt === null) return 0;
   return Math.min(track.durationMs, Math.max(0, now - track.startedAt));
 }
@@ -108,10 +113,11 @@ export function isTimed(track: TrackTiming): boolean {
 /**
  * Heure de démarrage du titre suivant : heure actuelle + temps restant du titre en cours.
  * La durée d'un titre s'arrêtant au point de mix quand il est connu, un enchaînement en fondu
- * est pris en compte. Null si aucun titre minuté n'est en cours.
+ * est pris en compte. Null si aucun titre minuté n'est en cours, et pendant une pause : la
+ * reprise est inconnue, l'heure de démarrage du suivant ne peut pas être calculée.
  */
 export function nextStartAt(current: TrackTiming | null, now: number): number | null {
-  if (!current || !isTimed(current)) return null;
+  if (!current || !isTimed(current) || current.pausedElapsedMs !== undefined) return null;
   return now + trackRemaining(current, now);
 }
 

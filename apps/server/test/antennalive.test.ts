@@ -3,7 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import type { AuditPage, ConnectorTokenCreated, ConnectorTokenStatus } from '@onair-desk/shared';
+import {
+  trackRemaining,
+  type AuditPage,
+  type ConnectorTokenCreated,
+  type ConnectorTokenStatus,
+} from '@onair-desk/shared';
 import type { App } from '../src/app.js';
 import { buildIngestServer } from '../src/connectors/ingest.js';
 import { openDatabase } from '../src/db/database.js';
@@ -131,7 +136,7 @@ describe('GET /api/connectors/antennalive', () => {
     const { tokens } = await start();
     const res = await call('GET', '/api/connectors/antennalive', tokens.antennalive);
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ ok: true, version: 1 });
+    expect(res.json()).toEqual({ ok: true, version: 2 });
     for (const t of [null, 'faux', tokens.radiodj, tokens.onair]) {
       expect((await call('GET', '/api/connectors/antennalive', t)).statusCode).toBe(401);
     }
@@ -184,6 +189,7 @@ describe('PUT /api/connectors/antennalive/state', () => {
   it('400 pour un corps invalide, une version 2 ou un champ inconnu', async () => {
     const { tokens } = await start();
     const bodies = [
+      { ...STATE, version: 3 },
       { ...STATE, version: 2 },
       { ...STATE, extra: 1 },
       { ...STATE, nowPlaying: { ...STATE.nowPlaying, elapsedMs: -1 } },
@@ -270,6 +276,171 @@ describe('PUT /api/connectors/antennalive/state', () => {
       last = (await call('GET', '/api/connectors/antennalive', tokens.antennalive)).statusCode;
     }
     expect(last).toBe(429);
+  });
+});
+
+// ---- Version 2 : live, pause, reprise, sauts (serveur HTTPS principal) ----------------
+
+/** État version 2 : `live` et `paused` obligatoires. */
+const V2 = (
+  over: { live?: boolean; paused?: boolean; elapsedMs?: number } = {},
+): Record<string, unknown> => ({
+  version: 2,
+  live: over.live ?? true,
+  nowPlaying: {
+    ...STATE.nowPlaying,
+    elapsedMs: over.elapsedMs ?? 40_000,
+    paused: over.paused ?? false,
+  },
+  next: STATE.next,
+});
+
+describe('PUT /api/connectors/antennalive/state, version 2', () => {
+  const T0 = 1_800_000_000_000;
+
+  it('acceptée ; lecture : heure de début = serveur − elapsedMs, pas de pause', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+    const { tokens } = await start();
+    expect((await put(tokens.antennalive, V2())).statusCode).toBe(204);
+    expect(air().nowPlaying).toEqual({
+      title: 'Matin clair',
+      artist: 'Les Ondes Courtes',
+      durationMs: 214_000,
+      startedAt: T0 - 40_000,
+      introMs: 12_000,
+      outroMs: 8_000,
+    });
+    expect(air().nowPlaying).not.toHaveProperty('pausedElapsedMs');
+    expect(air().source).toMatchObject({ id: 'antennalive', state: 'ok' });
+  });
+
+  it('live faux accepté comme live vrai (pas de rejet)', async () => {
+    const { tokens } = await start();
+    expect((await put(tokens.antennalive, V2({ live: false }))).statusCode).toBe(204);
+    expect(air().nowPlaying?.title).toBe('Matin clair');
+  });
+
+  it('pause : position figée ; renvois répétés et heure qui passe gardent les compteurs fixes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+    const { tokens } = await start();
+    await put(tokens.antennalive, V2({ paused: true, elapsedMs: 40_000 }));
+    const remaining = (now: number) => trackRemaining(air().nowPlaying!, now);
+    expect(air().nowPlaying!.pausedElapsedMs).toBe(40_000);
+    expect(remaining(T0)).toBe(214_000 - 40_000);
+
+    vi.setSystemTime(T0 + 30_000);
+    expect(
+      (await put(tokens.antennalive, V2({ paused: true, elapsedMs: 40_000 }))).statusCode,
+    ).toBe(204);
+    expect(remaining(T0 + 30_000)).toBe(214_000 - 40_000);
+    vi.setSystemTime(T0 + 3_600_000);
+    expect(remaining(T0 + 3_600_000)).toBe(214_000 - 40_000);
+    expect(air().nowPlaying!.pausedElapsedMs).toBe(40_000);
+  });
+
+  it('pause : la position reçue remplace la position figée (AntennaLive l’a corrigée)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+    const { tokens } = await start();
+    await put(tokens.antennalive, V2({ paused: true, elapsedMs: 40_000 }));
+    await put(tokens.antennalive, V2({ paused: true, elapsedMs: 60_000 }));
+    expect(air().nowPlaying!.pausedElapsedMs).toBe(60_000);
+    expect(trackRemaining(air().nowPlaying!, T0 + 90_000)).toBe(214_000 - 60_000);
+  });
+
+  it('reprise : heure de début recalée depuis la position reçue, compteurs de nouveau mobiles', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+    const { tokens } = await start();
+    await put(tokens.antennalive, V2({ paused: true, elapsedMs: 40_000 }));
+    vi.setSystemTime(T0 + 60_000);
+    await put(tokens.antennalive, V2({ paused: false, elapsedMs: 40_000 }));
+    expect(air().nowPlaying!.startedAt).toBe(T0 + 60_000 - 40_000);
+    expect(air().nowPlaying).not.toHaveProperty('pausedElapsedMs');
+    const remaining = (now: number) => trackRemaining(air().nowPlaying!, now);
+    expect(remaining(T0 + 60_000)).toBe(214_000 - 40_000);
+    expect(remaining(T0 + 90_000)).toBe(214_000 - 70_000);
+  });
+
+  it('sauts de position dans les deux sens : heure de début recalée à chaque envoi', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+    const { tokens } = await start();
+    const remaining = (now: number) => trackRemaining(air().nowPlaying!, now);
+
+    vi.setSystemTime(T0 + 10_000);
+    await put(tokens.antennalive, V2({ elapsedMs: 100_000 }));
+    expect(remaining(T0 + 10_000)).toBe(214_000 - 100_000);
+
+    // Saut en avant (+50 s).
+    vi.setSystemTime(T0 + 11_000);
+    await put(tokens.antennalive, V2({ elapsedMs: 150_000 }));
+    expect(remaining(T0 + 11_000)).toBe(214_000 - 150_000);
+
+    // Saut en arrière (position recule à 20 s) : l'affichage suit, il n'est pas bloqué.
+    vi.setSystemTime(T0 + 12_000);
+    await put(tokens.antennalive, V2({ elapsedMs: 20_000 }));
+    expect(remaining(T0 + 12_000)).toBe(214_000 - 20_000);
+    expect(remaining(T0 + 22_000)).toBe(214_000 - 30_000);
+  });
+
+  it('titre à l’antenne absent (null) en version 2 : affichage vidé', async () => {
+    const { tokens } = await start();
+    await put(tokens.antennalive, V2());
+    expect(
+      (await put(tokens.antennalive, { version: 2, live: false, nowPlaying: null, next: null }))
+        .statusCode,
+    ).toBe(204);
+    expect(air().nowPlaying).toBeNull();
+    expect(air().next).toBeNull();
+  });
+
+  it('corps version 2 invalides refusés (400), rien n’est pris en compte', async () => {
+    const { tokens } = await start();
+    const bad: unknown[] = [
+      { ...V2(), live: undefined },
+      { ...V2(), live: 'oui' },
+      { ...V2(), nowPlaying: { ...(V2().nowPlaying as object), paused: undefined } },
+      { ...V2(), nowPlaying: { ...(V2().nowPlaying as object), paused: 'non' } },
+      { ...V2(), next: { ...STATE.next, paused: false } },
+      { ...V2(), extra: 1 },
+      { ...V2(), version: 3 },
+      { version: 2, live: true, next: null },
+    ];
+    for (const b of bad) {
+      const res = await put(tokens.antennalive, b);
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ error: 'invalid_input' });
+    }
+    expect(air().nowPlaying).toBeNull();
+  });
+
+  it('corps de plus de 4 Kio refusé en version 2 aussi', async () => {
+    const { tokens } = await start();
+    const big = V2();
+    (big.nowPlaying as { title: string }).title = 'x'.repeat(5000);
+    expect((await put(tokens.antennalive, big)).statusCode).toBe(413);
+  });
+});
+
+describe('voyant micro (POST /api/onair) et état live version 2', () => {
+  it('le live annoncé ne touche pas au voyant ; le voyant ne dépend pas du live', async () => {
+    const { tokens } = await start();
+    await put(tokens.antennalive, V2({ live: true }));
+    expect(air().onAir.on).toBe(false);
+    const res = await built!.app.inject({
+      method: 'POST',
+      url: '/api/onair',
+      headers: { authorization: `Bearer ${tokens.antennalive}` },
+      payload: { state: 'on' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(air().onAir).toMatchObject({ on: true, source: 'http' });
+    // Un live faux ensuite n'éteint pas le voyant.
+    await put(tokens.antennalive, V2({ live: false }));
+    expect(air().onAir.on).toBe(true);
   });
 });
 
