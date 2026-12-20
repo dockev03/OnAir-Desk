@@ -2,10 +2,12 @@
   import { goto } from '$app/navigation';
   import {
     LOCALES,
+    THEME_PRESETS,
     PASSWORD_MIN_LENGTH,
     type Locale,
     type PublicUser,
     type SetupStatus,
+    type ThemePreset,
   } from '@onair-desk/shared';
   import { api, errorCode } from '$lib/api.js';
   import { errorMessage, i18n, t } from '$lib/i18n/index.svelte.js';
@@ -21,6 +23,7 @@
   let stationName = $state('');
   let locale = $state<Locale>(i18n.locale);
   let timezone = $state(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Paris');
+  let theme = $state<ThemePreset>('onair');
   let username = $state('');
   let displayName = $state('');
   let password = $state('');
@@ -54,6 +57,7 @@
       const res = await api<{ user: PublicUser }>('POST', '/api/setup', {
         code,
         station: { stationName, locale, timezone },
+        theme,
         admin: { username, displayName, password },
       });
       session.set(res.user);
@@ -109,6 +113,14 @@
         <select bind:value={timezone}>
           {#each timezones() as tz (tz)}<option value={tz}>{tz}</option>{/each}
         </select>
+      </label>
+
+      <label>
+        {t('setup.theme')}
+        <select bind:value={theme}>
+          {#each THEME_PRESETS as p (p)}<option value={p}>{t(`theme.${p}`)}</option>{/each}
+        </select>
+        <small>{t('setup.themeHint')}</small>
       </label>
 
       <h2>{t('setup.admin')}</h2>

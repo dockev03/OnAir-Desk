@@ -18,6 +18,26 @@ describe('assistant de premier lancement', () => {
     expect(res.json()).toEqual({ needsSetup: true });
   });
 
+  it("enregistre le thème livré choisi à l'installation", async () => {
+    const code = built.ctx.setup.ensure(true)!;
+    const res = await client(built.app)('POST', '/api/setup', {
+      ...body(code),
+      theme: 'vichyradio',
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    const settings = await client(built.app, cookieFrom(res, 'oad_session'))(
+      'GET',
+      '/api/settings',
+    );
+    expect(settings.json().theme).toEqual({ preset: 'vichyradio', custom: null });
+  });
+
+  it("refuse un thème inconnu à l'installation", async () => {
+    const code = built.ctx.setup.ensure(true)!;
+    const res = await client(built.app)('POST', '/api/setup', { ...body(code), theme: 'rouge' });
+    expect(res.statusCode).toBe(400);
+  });
+
   it('refuse un mauvais code', async () => {
     const res = await client(built.app)('POST', '/api/setup', body('AAAA-BBBB-CCCC'));
     expect(res.statusCode).toBe(403);

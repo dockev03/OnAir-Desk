@@ -33,7 +33,10 @@ export function registerSetupRoutes(app: FastifyInstance, ctx: RouteContext) {
         role: 'admin',
         locale: input.station.locale,
       });
-      repos.settings.set({ ...input.station });
+      repos.settings.set({
+        ...input.station,
+        ...(input.theme ? { theme: { preset: input.theme, custom: null } } : {}),
+      });
       repos.audit.write({ type: 'user', id: created.id }, 'setup.completed');
       return created;
     })();

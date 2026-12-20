@@ -33,7 +33,7 @@ body {
 }
 
 a {
-  color: #85b7eb;
+  color: var(--link, #85b7eb);
 }
 
 h1 {
@@ -105,7 +105,7 @@ select {
 input:focus-visible,
 select:focus-visible,
 button:focus-visible {
-  outline: 2px solid #85b7eb;
+  outline: 2px solid var(--link, #85b7eb);
   outline-offset: 1px;
 }
 
@@ -127,7 +127,7 @@ a.button {
 
 button.primary {
   background: var(--accent);
-  border-color: #185fa5;
+  border-color: var(--brand, #185fa5);
   color: var(--accent-text);
 }
 

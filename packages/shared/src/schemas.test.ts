@@ -41,6 +41,8 @@ describe('settingsSchema', () => {
     regie: { messageTtlMinutes: 5, kioskSeen: true, orders: [] },
     fixedTimes: [],
     timeTracking: DEFAULT_TIME_TRACKING,
+    theme: { preset: 'vichyradio', custom: null },
+    listenStreamUrl: 'https://flux.example.org/radio.mp3',
     logoHash: null,
   };
   it('accepte un paramétrage valide', () => {

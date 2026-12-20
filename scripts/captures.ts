@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
-import { ADMIN, TestServer } from '../e2e/server.js';
+import { ADMIN, TestServer, parisTime } from '../e2e/server.js';
 
 /**
  * Captures d'écran du README : base de démonstration (simulateur d'automation), puis une
@@ -407,6 +407,61 @@ async function main(): Promise<void> {
   await ui.getByRole('searchbox').fill('ete');
   await ui.getByTestId('song-copy-date').waitFor();
   await shot(ui, 'conducteur-catalogue');
+
+  // Tableau de bord : émission commencée il y a 25 minutes, thème par défaut puis Vichy Radio.
+  const live = parisTime(-25 * 60_000);
+  const song = (uid: string, title: string, artist: string, seconds: number, extra = {}) =>
+    item(uid, 'titre', title, seconds, null, '', { artist, ...extra });
+  await ok(
+    await api.post('/api/rundowns', {
+      data: {
+        ownerId: claire.id,
+        title: 'Les Après-midi',
+        airDate: live.date,
+        startTime: live.time,
+        items: [
+          item('d-jingle', 'jingle', 'Jingle court', 12),
+          song('d1', 'Lumière du matin', 'Les Ondes Courtes', 215, { tags: ['fr'] }),
+          song('d2', 'Northern Lights', 'The Paper Kites Orchestra', 198),
+          item('d-pub', 'pub', 'Écran pub', 120),
+          song('d3', 'Été indien', 'Maison Claire', 232, { tags: ['fr'] }),
+          song('d4', 'Soleil de minuit', 'Lune Rousse', 204),
+          item('d-flash', 'flash', 'Flash infos', 180),
+          item('d-itw', 'interview', 'Invité : comité des fêtes', 600),
+          song('d5', 'Retour au calme', 'Les Ondes Courtes', 187, { tags: ['fr'] }),
+          song('d6', 'Highway Radio', 'Blue Harbour', 221),
+          item('d-chro', 'chronique', 'Chronique cinéma', 240),
+          song('d7', 'Sous les lampions', 'Maison Claire', 209, { tags: ['fr'] }),
+          song('d8', 'Neon Garden', 'Paper Kites Orchestra', 226),
+          item('d-jingle2', 'jingle', 'Jingle station', 10),
+          song('d9', 'La Dernière Danse', 'Lune Rousse', 244, { tags: ['fr'] }),
+        ],
+      },
+    }),
+  );
+  await ok(
+    await api.put('/api/settings', {
+      data: { listenStreamUrl: 'https://flux.example.org/radio.mp3' },
+    }),
+  );
+  // Logo de démonstration (généré ici, aucun logo réel) : il prend place dans la barre du haut
+  // et dans l'en-tête du tableau de bord.
+  const logoPage = await browser.newPage({ viewport: { width: 360, height: 120 } });
+  await logoPage.setContent(
+    '<body style="margin:0;background:transparent"><div style="display:inline-flex;align-items:center;gap:10px;padding:14px 18px;font:700 44px system-ui;color:#fff"><span style="width:44px;height:44px;border-radius:50%;background:#fff;display:inline-block"></span>Radio Démo</div></body>',
+  );
+  const logoPng = await logoPage.screenshot({ omitBackground: true });
+  await logoPage.close();
+  await ok(await api.put('/api/settings/logo', { data: { data: logoPng.toString('base64') } }));
+  await ui.goto('/dashboard');
+  await ui.getByTestId('now-title').filter({ hasText: /./ }).waitFor();
+  await shot(ui, 'tableau-de-bord');
+  await ok(
+    await api.put('/api/settings', { data: { theme: { preset: 'vichyradio', custom: null } } }),
+  );
+  await ui.reload();
+  await ui.getByTestId('now-title').filter({ hasText: /./ }).waitFor();
+  await shot(ui, 'tableau-de-bord-vichy');
 
   await browser.close();
   await api.dispose();

@@ -10,6 +10,9 @@
     LINER_ROTATION_MIN,
     LOCALES,
     LOGO_TYPES,
+    THEME_PRESETS,
+    activeThemeFile,
+    parseThemeFile,
     MAX_LOGO_BYTES,
     MAX_CUES,
     MAX_ITEM_TAGS,
@@ -360,6 +363,34 @@
     });
   }
 
+  // ---- Thème : choix d'un thème livré ou envoi d'un fichier JSON (enregistré avec le formulaire) ----
+
+  let themeError = $state('');
+  const themeFile = $derived(settings ? activeThemeFile(settings.theme) : null);
+
+  async function uploadTheme(e: Event & { currentTarget: HTMLInputElement }) {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    themeError = '';
+    if (!file || !settings) return;
+    const parsed = parseThemeFile(await file.text());
+    if (!parsed.ok) return void (themeError = errorMessage(parsed.error));
+    settings.theme = { preset: 'custom', custom: parsed.theme };
+  }
+
+  function downloadTheme() {
+    if (!themeFile) return;
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(themeFile, null, 2) + '\n'], { type: 'application/json' }),
+    );
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'theme.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   // ---- Logo : envoyé tout de suite, indépendamment du formulaire -------------------------
 
   let logoError = $state('');
@@ -495,6 +526,47 @@
       <select bind:value={settings.timeFormat}>
         {#each TIME_FORMATS as f (f)}<option value={f}>{t(`timeFormat.${f}`)}</option>{/each}
       </select>
+    </label>
+
+    <h2>{t('settings.theme')}</h2>
+    <p class="muted">{t('settings.themeIntro')}</p>
+    <label>
+      {t('settings.themePreset')}
+      <select bind:value={settings.theme.preset}>
+        {#each THEME_PRESETS as p (p)}<option value={p}>{t(`theme.${p}`)}</option>{/each}
+        {#if settings.theme.custom}
+          <option value="custom">{t('theme.custom', { name: settings.theme.custom.name })}</option>
+        {/if}
+      </select>
+    </label>
+    {#if themeFile}
+      <div class="theme-swatches" aria-hidden="true">
+        <span style:background={themeFile.colors.primary}></span>
+        <span style:background={themeFile.colors.secondary}></span>
+      </div>
+    {/if}
+    <div class="row">
+      <label class="file">
+        {t('settings.themeUpload')}
+        <input type="file" accept="application/json,.json" onchange={uploadTheme} />
+      </label>
+      {#if themeFile}
+        <button type="button" onclick={downloadTheme}>{t('settings.themeDownload')}</button>
+      {/if}
+    </div>
+    {#if themeError}<p class="error" role="alert">{themeError}</p>{/if}
+
+    <h2>{t('settings.listen')}</h2>
+    <label>
+      {t('settings.listenUrl')}
+      <input
+        class="mono"
+        type="url"
+        bind:value={settings.listenStreamUrl}
+        maxlength="300"
+        placeholder="https://flux.example.org/radio.mp3"
+      />
+      <small>{t('settings.listenHint')}</small>
     </label>
 
     <h2>{t('settings.automation')}</h2>
@@ -1382,6 +1454,16 @@
   }
   .logo-card h2 {
     margin-top: 0;
+  }
+  .theme-swatches {
+    display: flex;
+    gap: 6px;
+  }
+  .theme-swatches span {
+    width: 40px;
+    height: 24px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
   }
   .logo-preview {
     max-height: 64px;
