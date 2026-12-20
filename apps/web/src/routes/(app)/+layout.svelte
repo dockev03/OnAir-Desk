@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { canDirect, type SetupStatus } from '@onair-desk/shared';
+  import { DEFAULT_THEME, canDirect, themeCssVars, type SetupStatus } from '@onair-desk/shared';
   import { api } from '$lib/api.js';
   import OnAirButton from '$lib/OnAirButton.svelte';
   import { t } from '$lib/i18n/index.svelte.js';
@@ -32,6 +32,17 @@
     }
   }
 
+  // Thème de la station : variables CSS posées sur la page, retirées en quittant l'application
+  // (l'écran studio garde ses couleurs, dont le code d'alerte orange / rouge).
+  $effect(() => {
+    const vars = themeCssVars(stationSettings.value?.theme ?? DEFAULT_THEME);
+    const root = document.documentElement;
+    for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
+    return () => {
+      for (const name of Object.keys(vars)) root.style.removeProperty(name);
+    };
+  });
+
   async function signOut() {
     await logout();
     await goto('/login');
@@ -40,6 +51,7 @@
   const isAdmin = $derived(session.user?.role === 'admin');
   const logoUrl = $derived(logoOf(stationSettings.value));
   const links = $derived([
+    { href: '/dashboard', label: t('nav.dashboard') },
     { href: '/scripts', label: t('nav.scripts') },
     { href: '/rundowns', label: t('nav.rundowns') },
     { href: '/trash', label: t('nav.trash') },
@@ -74,7 +86,7 @@
     <span class="who muted">{session.user.displayName}</span>
     <button onclick={signOut}>{t('nav.logout')}</button>
   </header>
-  <main>
+  <main class:wide={page.url.pathname.startsWith('/dashboard')}>
     {@render children()}
   </main>
   {#if stationSettings.value?.weather.provider === 'openmeteo'}
@@ -140,6 +152,9 @@
     max-width: 960px;
     margin: 0 auto;
     padding: 1.5rem 16px 3rem;
+  }
+  main.wide {
+    max-width: 1500px;
   }
   @media print {
     main {

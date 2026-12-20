@@ -8,6 +8,7 @@ import {
 import { cuesSchema, scriptDocSchema } from './content.js';
 import { layoutSchema } from './layout.js';
 import { regieSettingsSchema } from './regie.js';
+import { THEME_PRESETS, themeSettingsSchema } from './theme.js';
 import { endAfterStart, endTimeSchema, fixedTimesSchema, timeTrackingSchema } from './tracking.js';
 import {
   airDateSchema,
@@ -188,6 +189,21 @@ export const linersSettingsSchema = z
   })
   .strict();
 
+/** Adresse du flux d'écoute : https:// seulement, sans identifiant ; vide : non configuré. */
+export const listenStreamUrlSchema = z
+  .string()
+  .trim()
+  .max(300)
+  .refine((v) => {
+    if (v === '') return true;
+    try {
+      const u = new URL(v);
+      return u.protocol === 'https:' && !u.username && !u.password && !u.hash;
+    } catch {
+      return false;
+    }
+  }, 'listen_stream_url');
+
 export const settingsSchema = z.object({
   stationName: z.string().trim().min(1).max(80),
   locale: localeSchema,
@@ -233,6 +249,13 @@ export const settingsSchema = z.object({
   fixedTimes: fixedTimesSchema,
   /** Suivi du temps : seuils d'alerte, répétition depuis l'écran studio. */
   timeTracking: timeTrackingSchema,
+  /** Thème graphique de l'application web (pas de l'écran studio). */
+  theme: themeSettingsSchema,
+  /**
+   * Flux d'écoute (Icecast…) proposé sur le tableau de bord ; vide : aucun lecteur. En https://
+   * uniquement (l'application est servie en HTTPS : un flux http serait bloqué par le navigateur).
+   */
+  listenStreamUrl: listenStreamUrlSchema,
   /**
    * Empreinte du logo de la station (null : aucun logo). Lecture seule : calculée par le
    * serveur, modifiée par l'envoi du logo, sert à recharger l'image quand elle change.
@@ -265,6 +288,8 @@ export const settingsUpdateSchema = settingsSchema
 export const setupSchema = z.object({
   code: z.string().trim().min(1).max(64),
   station: settingsSchema.pick({ stationName: true, locale: true, timezone: true }),
+  /** Thème livré choisi à l'installation (le fichier d'une station s'envoie ensuite, en administration). */
+  theme: z.enum(THEME_PRESETS).optional(),
   admin: z.object({
     username: usernameSchema,
     displayName: displayNameSchema,

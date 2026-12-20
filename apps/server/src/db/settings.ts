@@ -4,6 +4,7 @@ import {
   DEFAULT_ITEM_TAGS,
   DEFAULT_ITEM_TYPES,
   DEFAULT_SPEED_WPM,
+  DEFAULT_THEME,
   DEFAULT_TIME_TRACKING,
   settingsSchema,
   type Settings,
@@ -60,6 +61,8 @@ export function defaultSettings(): Settings {
     // Horaires proposés à l'installation : inactifs tant que la station ne les a pas relus.
     fixedTimes: DEFAULT_FIXED_TIMES,
     timeTracking: DEFAULT_TIME_TRACKING,
+    theme: DEFAULT_THEME,
+    listenStreamUrl: '',
     logoHash: null,
   };
 }

@@ -2,7 +2,7 @@
 
 > Vérifications, tests et décisions en attente qui **ne bloquent pas** les étapes suivantes.
 > Cocher au fur et à mesure ; un écart constaté donne une branche `fix/…`.
-> Dernière mise à jour : après OAD-09 (catalogue de titres AntennaLive).
+> Dernière mise à jour : après le tableau de bord, le thème graphique et le flux d'écoute.
 
 ## 1. Vérifications sur l'installation réelle
 
@@ -63,6 +63,13 @@
 - [ ] Voyant ON AIR, chronomètre, météo et bande de liners lisibles à 1,5–2 m.
 - [ ] Zone régie (message normal et urgent) et pastilles de duplex lisibles à 1,5–2 m ; agrandissement d'un urgent non gênant pendant la lecture.
 - [ ] Bande de temps (minuteur, retard, fin imposée, horaire fixe) lisible à 1,5–2 m ; place restante pour le texte avec la zone régie et la bande de liners.
+
+### Tableau de bord, thème et écoute directe (`docs/plan-tableau-de-bord.md`)
+
+- [ ] **Flux d'écoute** : renseigner l'adresse du flux Icecast (_Paramètres_ → Écoute directe), en `https://` ; vérifier la lecture depuis un poste du réseau interne (certificat du flux accepté par le navigateur, format MP3 / AAC / Ogg).
+- [ ] **Thème Vichy Radio** : valider avec la station le rendu des couleurs (`#FF8F00`, `#0B0B77`) sur le poste réel, et, si besoin, fournir les teintes exactes de la charte (fond, texte) dans un fichier de thème ; envoyer le logo si ce n'est pas fait.
+- [ ] **File de l'automation** : le tableau suit le conducteur éditorial. Décider avec AntennaLive s'il pousse sa file de lecture (extension du contrat, version 4) pour un rendu identique à Insider v2.
+- [ ] Vérifier le tableau de bord sur l'affichage réel : à demi-écran (1000 px), plein écran, contraste renforcé.
 
 ### Publication de l'image (CI GHCR)
 
