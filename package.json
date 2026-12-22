@@ -20,6 +20,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e/tsconfig.json",
     "test": "vitest run",
     "test:e2e": "playwright test -c e2e/playwright.config.ts",
+    "test:e2e:simulateur": "playwright test -c e2e/playwright.sim.config.ts",
     "captures": "tsx scripts/captures.ts"
   },
   "devDependencies": {
