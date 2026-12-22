@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { RegieKind } from './regie.js';
 
 /**
  * AntennaLive pousse son état (titre en cours, titre à venir) au serveur : contrat décrit dans
@@ -165,6 +166,33 @@ export function antennaliveItemKind(item: {
   if (item.artist.trim() !== '' || ANTENNALIVE_AUDIO_TYPE_IDS.includes(item.typeId)) return 'audio';
   if (item.typeId === 'chronique') return item.scriptId === null ? 'audio' : 'microphone';
   return item.scriptId !== null ? 'microphone' : 'note';
+}
+
+// ---- Régie : message affiché, accusé « Vu », cartes de liners --------------------------
+
+/** Version de la réponse de GET /api/connectors/antennalive/regie. */
+export const ANTENNALIVE_REGIE_VERSION = 1;
+
+export interface AntennaliveRegieMessage {
+  id: string;
+  kind: RegieKind;
+  text: string;
+  urgent: boolean;
+  byName: string | null;
+  /** RFC 3339 UTC. */
+  sentAt: string;
+  /** Temps d'affichage restant, calculé par le serveur (> 0). */
+  remainingMs: number;
+  seen: boolean;
+}
+
+export interface AntennaliveRegie {
+  version: typeof ANTENNALIVE_REGIE_VERSION;
+  message: AntennaliveRegieMessage | null;
+  /** Réglage « l'écran studio peut marquer vu » (`regie.kioskSeen`). */
+  seenAllowed: boolean;
+  /** Cartes de liners actives, dans l'ordre des paramètres. */
+  liners: { id: string; text: string }[];
 }
 
 // ---- Passage réel (heure de la première trame audio) ---------------------------------------

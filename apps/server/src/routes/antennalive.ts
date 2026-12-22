@@ -3,15 +3,19 @@ import {
   ANTENNALIVE_API_VERSION,
   ANTENNALIVE_CATALOG_BODY_LIMIT,
   ANTENNALIVE_BODY_LIMIT,
+  ANTENNALIVE_REGIE_VERSION,
   antennaliveCatalogQuerySchema,
   antennaliveCatalogSchema,
   antennaliveEventIdSchema,
   antennaliveOnAirSchema,
   antennalivePlaySchema,
   antennaliveStateSchema,
+  activeMessage,
+  regieSeenSchema,
   sourcesInUse,
   type AntennaliveCatalogSearch,
   type AntennaliveHello,
+  type AntennaliveRegie,
   type AntennaliveRundown,
   type ConnectorTokenCreated,
   type ConnectorTokenStatus,
@@ -20,7 +24,7 @@ import {
 import { requireAdmin, requireUser } from '../auth/identity.js';
 import { bearerToken, hashToken, randomToken } from '../auth/tokens.js';
 import { DEFAULT_STUDIO_ID } from '../db/studios.js';
-import { badRequest, conflict, unauthorized } from '../lib/errors.js';
+import { badRequest, conflict, forbidden, notFound, unauthorized } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { strictRateLimit, type RouteContext } from './context.js';
 
@@ -135,6 +139,41 @@ export function registerAntennaliveRoutes(app: FastifyInstance, ctx: RouteContex
     const { state } = parse(antennaliveOnAirSchema, req.body);
     const result = ctx.onAir.set(DEFAULT_STUDIO_ID, state, 'http', null);
     return { on: result.on, since: result.since };
+  });
+
+  // ---- Régie : message affiché, « Vu », cartes de liners ----------------------------------
+
+  /** Lecture seule, quelle que soit la source d'automation (pas de 409). */
+  app.get('/api/connectors/antennalive/regie', machine, async (): Promise<AntennaliveRegie> => {
+    const settings = ctx.repos.settings.get();
+    const now = Date.now();
+    const message = activeMessage(ctx.regie.get(DEFAULT_STUDIO_ID), now);
+    return {
+      version: ANTENNALIVE_REGIE_VERSION,
+      message: message && {
+        id: message.id,
+        kind: message.kind,
+        text: message.text,
+        urgent: message.urgent,
+        byName: message.byName,
+        sentAt: new Date(message.sentAt).toISOString(),
+        remainingMs: message.expiresAt - now,
+        seen: message.seenAt !== null,
+      },
+      seenAllowed: settings.regie.kioskSeen,
+      liners: settings.liners.items
+        .filter((l) => l.active)
+        .map((l) => ({ id: l.id, text: l.text })),
+    };
+  });
+
+  /** Même effet et même réglage que le « Vu » de l'écran studio ; idempotent. */
+  app.post('/api/connectors/antennalive/regie/seen', machine, async (req, reply) => {
+    const { id } = parse(regieSeenSchema, req.body);
+    if (!ctx.repos.settings.get().regie.kioskSeen) throw forbidden('regie_seen_disabled');
+    const actor = { type: 'system', name: 'AntennaLive' } as const;
+    if (!ctx.regie.seen(DEFAULT_STUDIO_ID, actor, id)) throw notFound('regie_message_not_found');
+    return reply.code(204).send();
   });
 
   // ---- Catalogue de titres (OAD-09) -------------------------------------------------------

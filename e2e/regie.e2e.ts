@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import type { AntennaliveRegie } from '@onair-desk/shared';
 import { TestServer, parisTime } from './server.js';
 
 /**
@@ -155,6 +156,27 @@ test('accusé « Vu » : un clic sur l’écran studio, visible dans la console'
   // La page garde sa liaison : elle ne se reconnecte pas à chaque seconde ni à chaque mesure
   // de l'heure serveur.
   expect(regieSockets).toBe(1);
+});
+
+test('AntennaLive : lit le message de la régie et renvoie « Vu »', async () => {
+  const { token } = await (await admin.post('/api/settings/antennalive/token')).json();
+  await admin.post('/api/regie/message', { data: { text: 'Invité arrivé', urgent: false } });
+  await expect(studio.getByTestId('regie-message')).toContainText('Invité arrivé');
+
+  // Ni cookie ni Origin : le jeton seul, sur le serveur principal.
+  const url = `${server.url}/api/connectors/antennalive/regie`;
+  const authorization = `Bearer ${token as string}`;
+  const got = await fetch(url, { headers: { authorization } });
+  const view = (await got.json()) as AntennaliveRegie;
+  expect(view.message).toMatchObject({ text: 'Invité arrivé', seen: false });
+  const res = await fetch(`${url}/seen`, {
+    method: 'POST',
+    headers: { authorization, 'content-type': 'application/json' },
+    body: JSON.stringify({ id: view.message!.id }),
+  });
+  expect(res.status).toBe(204);
+  await expect(studio.getByTestId('regie-seen')).toBeVisible();
+  await expect(regie.getByTestId('regie-seen-at')).toBeVisible();
 });
 
 test('ordre urgent : agrandi quelques secondes en rouge, puis réduit', async () => {

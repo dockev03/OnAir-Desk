@@ -72,7 +72,10 @@ export function registerRegieRoutes(app: FastifyInstance, ctx: RouteContext) {
     if (identity.kind !== 'device') throw forbidden();
     if (!repos.settings.get().regie.kioskSeen) throw forbidden('regie_seen_disabled');
     const { id } = parse(regieSeenSchema, req.body);
-    return regie.seen(identity.device.studioId, identity.device.id, id);
+    const actor = { type: 'device', id: identity.device.id } as const;
+    const message = regie.seen(identity.device.studioId, actor, id);
+    if (!message) throw notFound();
+    return message;
   });
 
   // ---- Duplex ------------------------------------------------------------------------

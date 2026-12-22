@@ -12,7 +12,8 @@ import type { Db } from './database.js';
 export type Actor =
   | { type: 'user'; id: number }
   | { type: 'device'; id: number }
-  | { type: 'system' }
+  /** `name` : logiciel tiers à l'origine de l'action (ni compte ni appareil). */
+  | { type: 'system'; name?: string }
   | { type: 'anonymous' };
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -70,7 +71,9 @@ export class AuditRepo {
         : actor.type === 'device'
           ? (this.db.prepare('SELECT name AS n FROM devices WHERE id = ?').get(actor.id) as
               { n: string } | undefined)
-          : undefined;
+          : actor.type === 'system' && actor.name
+            ? { n: actor.name }
+            : undefined;
     this.db
       .prepare(
         `INSERT INTO audit_log (actor_type, actor_id, actor_name, action, category, studio_id,
