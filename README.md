@@ -384,14 +384,30 @@ npm run dev:web              # interface sur http://localhost:5173 (relaie /api 
 
 Le code d'installation s'affiche dans le terminal du serveur.
 
-| Commande            | Rôle                                            |
-| ------------------- | ----------------------------------------------- |
-| `npm run lint`      | ESLint + Prettier                               |
-| `npm run typecheck` | TypeScript (serveur, interface, paquet partagé) |
-| `npm test`          | Tests (Vitest)                                  |
-| `npm run build`     | Construction de l'interface puis du serveur     |
-| `npm run test:e2e`  | Tests de bout en bout (après le build)          |
-| `npm run captures`  | Captures d'écran du README (après le build)     |
+| Commande                      | Rôle                                               |
+| ----------------------------- | -------------------------------------------------- |
+| `npm run lint`                | ESLint + Prettier                                  |
+| `npm run typecheck`           | TypeScript (serveur, interface, paquet partagé)    |
+| `npm test`                    | Tests (Vitest)                                     |
+| `npm run build`               | Construction de l'interface puis du serveur        |
+| `npm run test:e2e`            | Tests de bout en bout (après le build)             |
+| `npm run test:e2e:simulateur` | Essais avec le simulateur AntennaLive (ci-dessous) |
+| `npm run captures`            | Captures d'écran du README (après le build)        |
+
+### Essais avec le simulateur AntennaLive
+
+Le simulateur console d'AntennaLive (`tools/AntennaLiveSimulator`, dépôt AntennaLive) joue un faux direct contre une **instance de test jetable** lancée par les tests (base temporaire, HTTPS avec son autorité interne) ; les tests vérifient ce que montre l'écran studio. Prérequis : Linux ou WSL2, SDK **.NET 10**, un clone du dépôt AntennaLive, les ports 3201 et 3202 libres.
+
+```bash
+npm run build
+ANTENNALIVE_DIR=/chemin/vers/AntennaLive npm run test:e2e:simulateur
+```
+
+- Scénarios : `direct` (titres, voyant On Air, pause, avance, fin du direct) et `conducteur` (une heure réelle par ligne audio, bilan). Environ 2 minutes ; `ONAIRDESK_SIM_PAS` règle les secondes par étape (5 au moins, valeur par défaut).
+- L'instance de test active la bascule direct / hors direct (AntennaLive en direct, faux AzuraCast sans titre) : avec AntennaLive comme **seule** source, l'écran ne tient pas compte de `live`.
+- Rien à saisir : le jeton AntennaLive est généré par l'instance de test et transmis au simulateur par `ONAIRDESK_SIM_TOKEN`. Il est masqué dans la sortie affichée, et un test échoue s'il apparaît dans les journaux du serveur ou la sortie du simulateur. Ni trace, ni capture, ni rapport HTML.
+- Le certificat racine de l'instance est approuvé par le seul processus du simulateur (`SSL_CERT_FILE`) : rien n'est installé sur la machine. Sous Windows natif, cette variable est sans effet : passer par WSL2.
+- Ces tests ne font partie ni de `npm run test:e2e` ni de la CI (dépôt et SDK supplémentaires).
 
 ### Organisation
 
