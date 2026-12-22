@@ -34,7 +34,7 @@ Règle de recherche : mots séparés par les espaces ; chaque mot doit être une
 1. **Remplacement complet** plutôt que différentiel : un lot répété est idempotent, un titre retiré disparaît au lot suivant, et le catalogue visible est toujours un lot entier.
 2. **Date de copie** : horloge du serveur à la réception (pas celle d'AntennaLive). L'avertissement « copie ancienne » (> 15 min) est calculé par le navigateur (`catalogCopyIsStale`).
 3. **Éditeur** : `SongPicker` reçoit une `source` ; s'il y a deux sources en service, deux boutons explicites (« Choisir dans RadioDJ » / « Choisir dans AntennaLive »). La copie du titre dans la ligne passe par `songItemFields` (bornes de l'éditeur : 120 caractères, année 1000-2999, durée 4 h, intro 10 min et ≤ durée). **AntennaLive** efface l'ancienne année / intro si le titre n'en a pas ; **RadioDJ** conserve son comportement (anciennes valeurs gardées).
-4. **Conducteur inchangé** (format 0.14.0) : `mediaId` n'est pas stocké ; l'import côté AntennaLive suit la règle 16b. Étiquettes du catalogue : recherche et affichage seulement (édition et notes partagées : OAD-14).
+4. **Conducteur inchangé** (format 0.14.0) : `mediaId` n'est pas stocké ; l'import côté AntennaLive suit la règle 16b. Étiquettes du catalogue : recherche et affichage seulement (édition et notes partagées : OAD-14, notes en lecture seule livrées en 0.18.0, voir le cahier des charges §6).
 5. **Erreurs** : le gestionnaire global renvoie `payload_too_large` pour un 413 et `invalid_input` pour un JSON illisible (ces cas retournaient `bad_request`).
 6. **Risque** : voir `docs/cahier-des-charges.md` §9 (extension des routes machine sur le serveur HTTPS principal, écriture de masse).
 

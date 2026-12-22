@@ -378,7 +378,7 @@ async function main(): Promise<void> {
     method: 'PUT',
     headers: { authorization: `Bearer ${al.token}`, 'content-type': 'application/json' },
     body: JSON.stringify({
-      version: 1,
+      version: 2,
       tracks: [
         {
           mediaId: 'demo-1',
@@ -388,6 +388,7 @@ async function main(): Promise<void> {
           durationMs: 180_000,
           introMs: 12_000,
           tags: ['FR', 'Chanson'],
+          note: 'Note de démonstration : intro parlée possible.\nFin en fondu.',
         },
         {
           mediaId: 'demo-2',
@@ -397,6 +398,7 @@ async function main(): Promise<void> {
           durationMs: 201_000,
           introMs: null,
           tags: [],
+          note: null,
         },
       ],
     }),

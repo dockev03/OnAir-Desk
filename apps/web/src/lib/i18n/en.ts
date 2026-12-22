@@ -467,6 +467,7 @@ export const en: Record<MessageKey, string> = {
   'rundowns.item.pickSongCatalog': 'Pick from AntennaLive',
   'rundowns.item.songSearchCatalog': 'Title, artist, year or tag (2 characters minimum)',
   'rundowns.item.songCopyDate': 'AntennaLive catalogue copy from {date}',
+  'rundowns.item.songNote': 'Note',
   'rundowns.item.songCopyNone': 'No AntennaLive catalogue copy has been published yet.',
   'rundowns.item.songCopyStale':
     'Warning: the copy is more than 15 minutes old, tracks may have changed in AntennaLive.',

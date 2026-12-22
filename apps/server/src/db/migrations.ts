@@ -445,4 +445,8 @@ export const migrations: string[] = [
     published_at TEXT    NOT NULL
   );
   `,
+  /* 16 — OAD-14 : note de titre publiée par AntennaLive (catalogue version 2) */ `
+  -- Texte brut en lecture seule ; NULL sans note ou après un lot version 1.
+  ALTER TABLE antennalive_catalog ADD COLUMN note TEXT;
+  `,
 ];

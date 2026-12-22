@@ -136,7 +136,7 @@ describe('GET /api/connectors/antennalive', () => {
     const { tokens } = await start();
     const res = await call('GET', '/api/connectors/antennalive', tokens.antennalive);
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ ok: true, version: 3 });
+    expect(res.json()).toEqual({ ok: true, version: 3, catalogVersion: 2 });
     for (const t of [null, 'faux', tokens.radiodj, tokens.onair]) {
       expect((await call('GET', '/api/connectors/antennalive', t)).statusCode).toBe(401);
     }

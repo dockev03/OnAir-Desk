@@ -13,6 +13,7 @@ interface Row {
   duration_ms: number;
   intro_ms: number | null;
   tags: string;
+  note: string | null;
 }
 
 /**
@@ -25,13 +26,17 @@ export class AntennaliveCatalogRepo {
   /**
    * Remplace tout le catalogue et enregistre la date de réception (RFC 3339, UTC). En cas
    * d'échec, la transaction est annulée : le lot et la date précédents restent en place.
+   * Un titre sans champ `note` (lot version 1) efface la note précédente.
    */
-  replace(tracks: readonly AntennaliveCatalogTrack[], publishedAt: string): void {
+  replace(
+    tracks: readonly (Omit<AntennaliveCatalogTrack, 'note'> & { note?: string | null })[],
+    publishedAt: string,
+  ): void {
     const insert = this.db.prepare(
       `INSERT INTO antennalive_catalog
          (media_id, title, artist, year, duration_ms, intro_ms, tags,
-          title_norm, artist_norm, tags_norm, year_text)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          title_norm, artist_norm, tags_norm, year_text, note)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     this.db.transaction(() => {
       this.db.prepare('DELETE FROM antennalive_catalog').run();
@@ -48,6 +53,7 @@ export class AntennaliveCatalogRepo {
           normalizeCatalogText(t.artist),
           t.tags.map(normalizeCatalogText).join('\n'),
           t.year === null ? null : String(t.year),
+          t.note ?? null,
         );
       }
       this.db
@@ -91,7 +97,7 @@ export class AntennaliveCatalogRepo {
     });
     const rows = this.db
       .prepare(
-        `SELECT media_id, title, artist, year, duration_ms, intro_ms, tags
+        `SELECT media_id, title, artist, year, duration_ms, intro_ms, tags, note
            FROM antennalive_catalog
           WHERE ${conditions.join(' AND ')}
           ORDER BY title_norm, artist_norm, media_id
@@ -106,6 +112,7 @@ export class AntennaliveCatalogRepo {
       durationMs: r.duration_ms,
       introMs: r.intro_ms,
       tags: JSON.parse(r.tags) as string[],
+      note: r.note,
     }));
   }
 }

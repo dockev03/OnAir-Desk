@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ANTENNALIVE_CATALOG_VERSION } from './antennalive-catalog.js';
 import type { RegieKind } from './regie.js';
 
 /**
@@ -221,4 +222,6 @@ export const antennaliveOnAirSchema = z.object({ state: z.enum(['on', 'off']) })
 export interface AntennaliveHello {
   ok: true;
   version: typeof ANTENNALIVE_API_VERSION;
+  /** Version maximale du catalogue de titres acceptée (indépendante de `version`). */
+  catalogVersion: typeof ANTENNALIVE_CATALOG_VERSION;
 }

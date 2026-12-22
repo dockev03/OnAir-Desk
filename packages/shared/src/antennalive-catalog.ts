@@ -6,10 +6,16 @@ import { MAX_INTRO_SECONDS, MAX_ITEM_SECONDS } from './rundown.js';
  * Catalogue de titres publié par AntennaLive (OAD-09) : contrat décrit dans
  * docs/api/onair-desk.openapi.yaml (schémas `Catalog`, `CatalogTrack`, `CatalogSearch`).
  * AntennaLive reste maître de sa médiathèque ; OnAir-Desk n'en garde qu'une copie de
- * métadonnées (ni chemin, ni fichier audio, ni note). Sa version est indépendante de celle des
- * états poussés (`ANTENNALIVE_API_VERSION`).
+ * métadonnées (ni chemin, ni fichier audio). Sa version est indépendante de celle des états
+ * poussés (`ANTENNALIVE_API_VERSION`).
+ *
+ * Version 2 (OAD-14) : chaque titre porte sa note. AntennaLive est la seule source des étiquettes
+ * et des notes ; OnAir-Desk les affiche en lecture seule. La version 1 reste acceptée.
  */
-export const ANTENNALIVE_CATALOG_VERSION = 1;
+export const ANTENNALIVE_CATALOG_VERSION = 2;
+
+/** Longueur maximale d'une note de titre (unités UTF-16). */
+export const ANTENNALIVE_CATALOG_NOTE_MAX = 4000;
 
 /** Taille maximale d'un lot publié (octets) : 16 Mio. */
 export const ANTENNALIVE_CATALOG_BODY_LIMIT = 16 * 1024 * 1024;
@@ -30,48 +36,71 @@ export const ANTENNALIVE_CATALOG_SEARCH_LIMIT = 50;
 export const ANTENNALIVE_CATALOG_QUERY_MIN = 2;
 export const ANTENNALIVE_CATALOG_QUERY_MAX = 100;
 
-/** Un titre du catalogue : exactement ces champs, dans la publication comme dans la recherche. */
+/** Champs communs aux deux versions d'un titre. */
+const trackShape = {
+  /** Identifiant opaque côté AntennaLive, unique dans le lot. */
+  mediaId: z.string().min(1).max(100),
+  title: z.string().min(1).max(500),
+  /** Chaîne vide si l'artiste est inconnu. */
+  artist: z.string().max(500),
+  year: z.number().int().min(1).max(9999).nullable(),
+  /** Du cue-in au point de mix exploitable, sinon à la fin de la plage de lecture. */
+  durationMs: z.number().int().min(0).max(ANTENNALIVE_MAX_MS),
+  /** Mesurée depuis le cue-in (ou le début à défaut) ; jamais au-delà de la durée. */
+  introMs: z.number().int().min(0).max(ANTENNALIVE_MAX_MS).nullable(),
+  tags: z.array(z.string().min(1).max(100)).max(ANTENNALIVE_CATALOG_MAX_TAGS),
+};
+
+const introWithinDuration = (t: { introMs: number | null; durationMs: number }) =>
+  t.introMs === null || t.introMs <= t.durationMs;
+const introIssue = { path: ['introMs'], message: 'intro_beyond_duration' };
+
+/** Titre d'un lot version 1 : exactement ces champs, sans note. */
+const trackV1Schema = z.object(trackShape).strict().refine(introWithinDuration, introIssue);
+
+/** Titre d'un lot version 2 : la note est obligatoire (null si le titre n'en a pas). */
 export const antennaliveCatalogTrackSchema = z
   .object({
-    /** Identifiant opaque côté AntennaLive, unique dans le lot. */
-    mediaId: z.string().min(1).max(100),
-    title: z.string().min(1).max(500),
-    /** Chaîne vide si l'artiste est inconnu. */
-    artist: z.string().max(500),
-    year: z.number().int().min(1).max(9999).nullable(),
-    /** Du cue-in au point de mix exploitable, sinon à la fin de la plage de lecture. */
-    durationMs: z.number().int().min(0).max(ANTENNALIVE_MAX_MS),
-    /** Mesurée depuis le cue-in (ou le début à défaut) ; jamais au-delà de la durée. */
-    introMs: z.number().int().min(0).max(ANTENNALIVE_MAX_MS).nullable(),
-    tags: z.array(z.string().min(1).max(100)).max(ANTENNALIVE_CATALOG_MAX_TAGS),
+    ...trackShape,
+    /** Texte brut, retours à la ligne permis ; jamais interprété, recopié ni journalisé. */
+    note: z.string().min(1).max(ANTENNALIVE_CATALOG_NOTE_MAX).nullable(),
   })
   .strict()
-  .refine((t) => t.introMs === null || t.introMs <= t.durationMs, {
-    path: ['introMs'],
-    message: 'intro_beyond_duration',
-  });
+  .refine(introWithinDuration, introIssue);
+/** Titre de la copie locale et de la recherche (`note` null pour un lot version 1). */
 export type AntennaliveCatalogTrack = z.infer<typeof antennaliveCatalogTrackSchema>;
 
-/** Lot publié par AntennaLive (PUT /api/connectors/antennalive/catalog). */
-export const antennaliveCatalogSchema = z
-  .object({
-    version: z.literal(ANTENNALIVE_CATALOG_VERSION),
-    tracks: z.array(antennaliveCatalogTrackSchema).max(ANTENNALIVE_CATALOG_MAX_TRACKS),
-  })
-  .strict()
-  .superRefine((catalog, ctx) => {
-    const seen = new Set<string>();
-    catalog.tracks.forEach((track, i) => {
-      if (seen.has(track.mediaId)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['tracks', i, 'mediaId'],
-          message: 'duplicate_media_id',
-        });
-      }
-      seen.add(track.mediaId);
-    });
+const uniqueMediaIds = (catalog: { tracks: { mediaId: string }[] }, ctx: z.RefinementCtx) => {
+  const seen = new Set<string>();
+  catalog.tracks.forEach((track, i) => {
+    if (seen.has(track.mediaId)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['tracks', i, 'mediaId'],
+        message: 'duplicate_media_id',
+      });
+    }
+    seen.add(track.mediaId);
   });
+};
+
+const lotSchema = <V extends number, T extends z.ZodType<{ mediaId: string }>>(
+  version: V,
+  track: T,
+) =>
+  z
+    .object({
+      version: z.literal(version),
+      tracks: z.array(track).max(ANTENNALIVE_CATALOG_MAX_TRACKS),
+    })
+    .strict()
+    .superRefine(uniqueMediaIds);
+
+/** Lot publié par AntennaLive (PUT /api/connectors/antennalive/catalog), version 1 ou 2. */
+export const antennaliveCatalogSchema = z.discriminatedUnion('version', [
+  lotSchema(1, trackV1Schema),
+  lotSchema(ANTENNALIVE_CATALOG_VERSION, antennaliveCatalogTrackSchema),
+]);
 export type AntennaliveCatalog = z.infer<typeof antennaliveCatalogSchema>;
 
 /** Réponse de GET /api/antennalive/songs : date de la copie (RFC 3339 UTC) et titres trouvés. */

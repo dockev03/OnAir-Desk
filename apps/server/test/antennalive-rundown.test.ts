@@ -506,6 +506,7 @@ describe('état version 3', () => {
     expect((await call('GET', '/api/connectors/antennalive', tokens.antennalive)).json()).toEqual({
       ok: true,
       version: 3,
+      catalogVersion: 2,
     });
     const track = { title: 'T', artist: 'A', durationMs: 1000, elapsedMs: 0 };
     expect(
