@@ -13,6 +13,7 @@ import {
   type RegieState,
 } from '@onair-desk/shared';
 import type { AirStateStore } from './air/state.js';
+import type { Actor } from './db/audit.js';
 import type { Repos, User } from './db/index.js';
 import { badRequest, conflict, notFound, tooManyRequests } from './lib/errors.js';
 import { RateCounter } from './lib/rate.js';
@@ -112,20 +113,18 @@ export class RegieService {
     );
   }
 
-  /** Accusé « Vu » depuis l'écran studio : seulement le message affiché, une seule fois. */
-  seen(studioId: number, deviceId: number, id: string): RegieMessage {
+  /**
+   * Accusé « Vu » (écran studio ou AntennaLive) : seulement le message affiché, une seule
+   * fois ; null si `id` n'est pas ce message.
+   */
+  seen(studioId: number, actor: Actor, id: string): RegieMessage | null {
     const state = this.repos.regie.get(studioId);
     const message = activeMessage(state, this.now());
-    if (!message || message.id !== id) throw notFound();
+    if (!message || message.id !== id) return null;
     if (message.seenAt !== null) return message;
     const seen = { ...message, seenAt: this.now() };
     this.commit(studioId, { ...state, message: seen });
-    this.repos.audit.write(
-      { type: 'device', id: deviceId },
-      'regie.message_seen',
-      { id, text: message.text },
-      studioId,
-    );
+    this.repos.audit.write(actor, 'regie.message_seen', { id, text: message.text }, studioId);
     return seen;
   }
 
