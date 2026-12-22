@@ -19,6 +19,8 @@ const TRACK = {
   introMs: 12000,
   tags: ['FR'],
 };
+/** Titre version 2 : note obligatoire. */
+const TRACK_V2 = { ...TRACK, note: null };
 
 describe('schéma du catalogue', () => {
   it('accepte l’exemple du contrat, un lot vide et les bornes', () => {
@@ -32,6 +34,7 @@ describe('schéma du catalogue', () => {
       durationMs: 86_400_000,
       introMs: 86_400_000,
       tags: Array.from({ length: 100 }, () => 'e'.repeat(100)),
+      note: 'n'.repeat(4000),
     };
     expect(antennaliveCatalogTrackSchema.safeParse(edge).success).toBe(true);
     expect(
@@ -45,22 +48,32 @@ describe('schéma du catalogue', () => {
 
   it('refuse les écarts au contrat', () => {
     const refused = (t: unknown) => !antennaliveCatalogTrackSchema.safeParse(t).success;
-    expect(refused({ ...TRACK, mediaId: '' })).toBe(true);
-    expect(refused({ ...TRACK, title: '' })).toBe(true);
-    expect(refused({ ...TRACK, year: 0 })).toBe(true);
-    expect(refused({ ...TRACK, year: 10_000 })).toBe(true);
-    expect(refused({ ...TRACK, durationMs: 86_400_001 })).toBe(true);
-    expect(refused({ ...TRACK, durationMs: 1000, introMs: 1001 })).toBe(true);
-    expect(refused({ ...TRACK, notes: 'x' })).toBe(true);
-    expect(refused({ ...TRACK, tags: Array.from({ length: 101 }, () => 'a') })).toBe(true);
-    expect(refused({ ...TRACK, tags: [''] })).toBe(true);
-    const { introMs: _i, ...missing } = TRACK;
+    expect(refused({ ...TRACK_V2, mediaId: '' })).toBe(true);
+    expect(refused({ ...TRACK_V2, title: '' })).toBe(true);
+    expect(refused({ ...TRACK_V2, year: 0 })).toBe(true);
+    expect(refused({ ...TRACK_V2, year: 10_000 })).toBe(true);
+    expect(refused({ ...TRACK_V2, durationMs: 86_400_001 })).toBe(true);
+    expect(refused({ ...TRACK_V2, durationMs: 1000, introMs: 1001 })).toBe(true);
+    expect(refused({ ...TRACK_V2, notes: 'x' })).toBe(true);
+    expect(refused({ ...TRACK_V2, tags: Array.from({ length: 101 }, () => 'a') })).toBe(true);
+    expect(refused({ ...TRACK_V2, tags: [''] })).toBe(true);
+    const { introMs: _i, ...missing } = TRACK_V2;
     expect(refused(missing)).toBe(true);
   });
 
-  it('refuse version ≠ 1, champs inconnus, identifiants dupliqués, plus de 50 000 titres', () => {
+  it('version 2 : note obligatoire, de 1 à 4000 caractères ou null ; interdite en version 1', () => {
+    const v2 = (note: unknown) =>
+      antennaliveCatalogSchema.safeParse({ version: 2, tracks: [{ ...TRACK, note }] }).success;
+    for (const note of [null, 'x', 'deux\nlignes', 'n'.repeat(4000)]) expect(v2(note)).toBe(true);
+    for (const note of [undefined, '', 'n'.repeat(4001), 1]) expect(v2(note)).toBe(false);
+    expect(antennaliveCatalogSchema.safeParse({ version: 1, tracks: [TRACK_V2] }).success).toBe(
+      false,
+    );
+  });
+
+  it('refuse version inconnue, champs inconnus, identifiants dupliqués, plus de 50 000 titres', () => {
     const ok = (b: unknown) => antennaliveCatalogSchema.safeParse(b).success;
-    expect(ok({ version: 2, tracks: [] })).toBe(false);
+    expect(ok({ version: 3, tracks: [] })).toBe(false);
     expect(ok({ version: 1, tracks: [], x: 1 })).toBe(false);
     expect(ok({ version: 1, tracks: [TRACK, { ...TRACK, title: 'Autre' }] })).toBe(false);
     const many = (n: number) =>

@@ -98,7 +98,7 @@ async function login(page: Page) {
 
 test('route machine : jeton obligatoire, lot validé, 204 ; la recherche exige une session', async () => {
   expect((await publish({ version: 1, tracks: CATALOG }, 'faux')).status).toBe(401);
-  expect((await publish({ version: 2, tracks: [] })).status).toBe(400);
+  expect((await publish({ version: 3, tracks: [] })).status).toBe(400);
   expect((await publish({ version: 1, tracks: [CATALOG[0], CATALOG[0]] })).status).toBe(400);
   // Source non choisie : la publication est tout de même acceptée.
   expect((await publish({ version: 1, tracks: CATALOG })).status).toBe(204);

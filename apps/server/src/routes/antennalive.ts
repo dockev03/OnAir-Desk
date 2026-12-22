@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   ANTENNALIVE_API_VERSION,
   ANTENNALIVE_CATALOG_BODY_LIMIT,
+  ANTENNALIVE_CATALOG_VERSION,
   ANTENNALIVE_BODY_LIMIT,
   ANTENNALIVE_REGIE_VERSION,
   antennaliveCatalogQuerySchema,
@@ -102,7 +103,11 @@ export function registerAntennaliveRoutes(app: FastifyInstance, ctx: RouteContex
   };
 
   app.get('/api/connectors/antennalive', machine, async (): Promise<AntennaliveHello> => {
-    return { ok: true, version: ANTENNALIVE_API_VERSION };
+    return {
+      ok: true,
+      version: ANTENNALIVE_API_VERSION,
+      catalogVersion: ANTENNALIVE_CATALOG_VERSION,
+    };
   });
 
   /**

@@ -11,11 +11,15 @@
   import { formatDate } from '$lib/library.js';
   import type { SongSource } from './items.js';
 
-  /** Résultat affiché : le titre à insérer, sa clé et ses étiquettes (AntennaLive seulement). */
+  /**
+   * Résultat affiché : le titre à insérer, sa clé, ses étiquettes et sa note (AntennaLive
+   * seulement). La note reste hors de `song` : elle n'est jamais recopiée dans le conducteur.
+   */
   interface Entry {
     key: string;
     song: SongChoice;
     tags: string[];
+    note: string | null;
   }
 
   /**
@@ -49,6 +53,7 @@
       introMs: s.introMs,
     },
     tags: [],
+    note: null,
   });
 
   function search() {
@@ -82,6 +87,7 @@
               introMs: tr.introMs,
             },
             tags: tr.tags,
+            note: tr.note,
           }));
         } else {
           const res = await api<RadiodjSong[]>(
@@ -153,6 +159,12 @@
             </span>
             <span class="mono">{formatDuration(Math.round(entry.song.durationMs / 1000))}</span>
           </button>
+          {#if entry.note !== null}
+            <p class="note" data-testid="song-note">
+              <strong>{t('rundowns.item.songNote')}</strong>
+              <span>{entry.note}</span>
+            </p>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -195,6 +207,18 @@
     border-radius: 4px;
     border: 1px solid var(--border, currentColor);
     font-size: 0.8em;
+  }
+  .note {
+    max-height: 6rem;
+    overflow-y: auto;
+    margin: 0.15rem 0 0.4rem;
+    padding: 0 0.5rem;
+    font-size: 0.85em;
+  }
+  .note span {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .warning {
     font-weight: 600;

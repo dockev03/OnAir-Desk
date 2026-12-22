@@ -97,7 +97,7 @@ test('état poussé : titre en cours, temps restant et titre à venir sur l’é
   const hello = await fetch(`${server.url}/api/connectors/antennalive`, {
     headers: { authorization: `Bearer ${alToken}` },
   });
-  expect(await hello.json()).toEqual({ ok: true, version: 3 });
+  expect(await hello.json()).toEqual({ ok: true, version: 3, catalogVersion: 2 });
   expect((await pushState('faux', state(0))).status).toBe(401);
   expect((await pushState(alToken, { ...state(0), version: 4 })).status).toBe(400);
   const withoutPaused = stateV2(0, false);

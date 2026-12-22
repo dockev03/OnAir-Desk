@@ -40,6 +40,7 @@ const track = (over: Partial<AntennaliveCatalogTrack> = {}): AntennaliveCatalogT
   durationMs: 180_000,
   introMs: 12_000,
   tags: ['FR'],
+  note: null,
   ...over,
 });
 
@@ -82,7 +83,12 @@ const publish = (token: string | null, payload: unknown, extra: Record<string, s
     headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra },
     payload: payload as object,
   });
-const lot = (tracks: unknown[]) => ({ version: 1, tracks });
+const lot = (tracks: unknown[]) => ({ version: 2, tracks });
+/** Lot version 1 : les mêmes titres sans le champ `note`. */
+const lotV1 = (tracks: AntennaliveCatalogTrack[]) => ({
+  version: 1,
+  tracks: tracks.map(({ note: _note, ...t }) => t),
+});
 
 const search = async (api: ReturnType<typeof client>, q: string) => {
   const res = await api('GET', `/api/antennalive/songs?q=${encodeURIComponent(q)}`);
@@ -196,9 +202,59 @@ describe('PUT /api/connectors/antennalive/catalog : publication', () => {
   });
 });
 
+describe('PUT /api/connectors/antennalive/catalog : notes (version 2)', () => {
+  const noteOf = async (api: ReturnType<typeof client>) =>
+    (await search(api, 'indien')).tracks[0]!.note;
+
+  it('Hello annonce catalogVersion 2 sans changer version', async () => {
+    const { tokens } = await start();
+    const res = await built!.app.inject({
+      method: 'GET',
+      url: '/api/connectors/antennalive',
+      headers: { authorization: `Bearer ${tokens.antennalive}` },
+    });
+    expect(res.json()).toEqual({ ok: true, version: 3, catalogVersion: 2 });
+  });
+
+  it('garde le texte tel quel ; modification et retrait visibles au PUT suivant', async () => {
+    const { api, tokens } = await start();
+    for (const note of ['Ligne 1\nLigne 2\r\n<b>brut</b>', 'n'.repeat(4000), 'x', null]) {
+      expect((await publish(tokens.antennalive, lot([track({ note })]))).statusCode).toBe(204);
+      expect(await noteOf(api)).toBe(note);
+    }
+  });
+
+  it('un lot version 1 reste accepté et efface les notes', async () => {
+    const { api, tokens } = await start();
+    await publish(tokens.antennalive, lot([track({ note: 'À effacer' })]));
+    expect((await publish(tokens.antennalive, lotV1(LOT))).statusCode).toBe(204);
+    expect(await noteOf(api)).toBeNull();
+    expect(built!.ctx.repos.catalog.count()).toBe(LOT.length);
+  });
+
+  it('la note n’est pas un critère de recherche', async () => {
+    const { api, tokens } = await start();
+    await publish(tokens.antennalive, lot([track({ note: 'zanzibar' })]));
+    expect((await search(api, 'zanzibar')).tracks).toEqual([]);
+  });
+
+  it('un refus laisse les notes précédentes intactes', async () => {
+    const { api, tokens } = await start();
+    await publish(tokens.antennalive, lot([track({ note: 'Conservée' })]));
+    expect((await publish(tokens.antennalive, lot([track({ note: '' })]))).statusCode).toBe(400);
+    expect(await noteOf(api)).toBe('Conservée');
+  });
+});
+
 describe('PUT /api/connectors/antennalive/catalog : refus', () => {
   const bad: [string, unknown][] = [
-    ['version 2', { version: 2, tracks: [] }],
+    ['version 3', { version: 3, tracks: [] }],
+    ['version en texte', { version: '2', tracks: [] }],
+    ['v2 sans note', lot([{ ...track(), note: undefined }])],
+    ['v2 note vide', lot([track({ note: '' })])],
+    ['v2 note de 4001 caractères', lot([track({ note: 'n'.repeat(4001) })])],
+    ['v2 note numérique', lot([{ ...track(), note: 1 }])],
+    ['v1 avec note', { version: 1, tracks: [track()] }],
     ['sans version', { tracks: [] }],
     ['sans tracks', { version: 1 }],
     ['champ inconnu à la racine', { version: 1, tracks: [], extra: 1 }],
@@ -335,7 +391,10 @@ describe('journal', () => {
   it('ni le jeton ni le contenu du catalogue (valide, invalide ou illisible)', async () => {
     const { tokens } = await start();
     const marker = 'MARQUEUR_SECRET_CATALOGUE';
-    await publish(tokens.antennalive, lot([track({ title: marker, artist: marker })]));
+    await publish(
+      tokens.antennalive,
+      lot([track({ title: marker, artist: marker, note: marker })]),
+    );
     await publish(tokens.antennalive, lot([track({ title: marker, year: 0 })]));
     await publish(
       tokens.antennalive,
@@ -348,7 +407,7 @@ describe('journal', () => {
         authorization: `Bearer ${tokens.antennalive}`,
         'content-type': 'application/json',
       },
-      payload: `{"version":1,"tracks":[{"title":"${marker}"`,
+      payload: `{"version":2,"tracks":[{"note":"${marker}"`,
     });
     await publish(`${tokens.antennalive}x`, lot([track({ title: marker })]));
     const all = logs.join('\n');
@@ -591,6 +650,27 @@ describe('persistance et migration 15', () => {
     } finally {
       await built?.app.close();
       built = undefined;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('migration depuis la version 15 : les titres existants sont gardés, sans note', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'onair-db-'));
+    try {
+      let db = openDatabase(dir, () => {}, migrations.slice(0, 15));
+      db.prepare(
+        `INSERT INTO antennalive_catalog
+           (media_id, title, artist, year, duration_ms, intro_ms, tags,
+            title_norm, artist_norm, tags_norm, year_text)
+         VALUES ('1', 'Ancien', 'A', NULL, 1000, NULL, '[]', 'ancien', 'a', '', NULL)`,
+      ).run();
+      db.close();
+      db = openDatabase(dir);
+      expect(createRepos(db).catalog.search(['ancien'])).toMatchObject([
+        { mediaId: '1', note: null },
+      ]);
+      db.close();
+    } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

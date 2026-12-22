@@ -5,7 +5,6 @@ import {
   itemSeconds,
   zonedToEpoch,
   type AntennaliveCatalogSearch,
-  type AntennaliveCatalogTrack,
   type AntennalivePlay,
   type AntennaliveRundown,
 } from '@onair-desk/shared';
@@ -100,7 +99,7 @@ export class AntennaliveService {
    * Remplace le catalogue par le lot reçu (déjà validé) et date la réception avec l'horloge du
    * serveur. Un lot vide vide le catalogue : c'est une publication.
    */
-  publishCatalog(tracks: readonly AntennaliveCatalogTrack[]): void {
+  publishCatalog(tracks: Parameters<Repos['catalog']['replace']>[0]): void {
     this.repos.catalog.replace(tracks, new Date(this.now()).toISOString());
   }
 
