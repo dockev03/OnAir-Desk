@@ -2,7 +2,7 @@
 
 > Vérifications, tests et décisions en attente qui **ne bloquent pas** les étapes suivantes.
 > Cocher au fur et à mesure ; un écart constaté donne une branche `fix/…`.
-> Dernière mise à jour : après le tableau de bord, le thème graphique et le flux d'écoute.
+> Dernière mise à jour : après les routes Régie pour AntennaLive (0.17.0).
 
 ## 1. Vérifications sur l'installation réelle
 
@@ -78,6 +78,12 @@
 
 - [ ] Après fusion : poser le premier tag `v0.11.0` sur `main` et vérifier la publication (_Actions_ → Release, puis _Packages_ → `onair-desk`, visibilité **privée**).
 - [ ] Créer le jeton classique `read:packages`, ajouter le registre `ghcr.io` dans Portainer, renseigner `ONAIR_DESK_VERSION` dans la stack, puis redéployer (README, Installation §1 à §3).
+
+### Régie dans AntennaLive (0.17.0, étape 25d d'AntennaLive, OAD-12 et OAD-13)
+
+- [ ] Recopier `docs/api/onair-desk.openapi.yaml` dans le dépôt AntennaLive.
+- [ ] Vérifier avec AntennaLive réel : message, urgent, expiration, « Vu » (visible sur l'écran studio et la page Régie), « Vu » désactivé, cartes de liners.
+- [ ] Vérifier la cadence d'interrogation d'AntennaLive : `GET …/regie` compte dans la limite de 120 requêtes par minute.
 
 ### Maintenance de la CI
 
